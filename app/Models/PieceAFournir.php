@@ -42,12 +42,14 @@ class PieceAFournir extends Model
         'icon',
         'hint',
         'type_de_piece',
+        'validated_by_terminal_admin',
         'created_by',
         'updated_by',
     ];
 
     protected $casts = [
         'isrequired' => 'boolean',
+        'validated_by_terminal_admin' => 'boolean',
         'post' => 'integer',
     ];
 

@@ -80,6 +80,20 @@ class RoleSeeder extends Seeder
                 ],
             ],
             [
+                'name' => 'admin_terminal',
+                'description' => 'Administrateur de terminal · gestion des créneaux et validation des documents du terminal',
+                'kind' => 'interne',
+                'is_system' => true,
+                'is_locked' => false,
+                'created_by' => $adminId,
+                'perms' => [
+                    'demandes.consulter',
+                    'demandes.traiter',
+                    'creneaux.consulter',
+                    'creneaux.gerer',
+                ],
+            ],
+            [
                 'name' => 'transporteur',
                 'description' => 'Accès réservé aux transporteurs validés',
                 'kind' => 'externe',

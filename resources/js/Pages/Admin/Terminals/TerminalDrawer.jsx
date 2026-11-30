@@ -11,7 +11,6 @@ export function TerminalDrawer({ open, terminal, onClose }) {
         code: terminal?.code || '',
         short: terminal?.short || '',
         label: terminal?.label || '',
-        statut: terminal?.statut || 'active',
     });
 
     const submit = (e) => {
@@ -105,22 +104,6 @@ export function TerminalDrawer({ open, terminal, onClose }) {
                         maxLength={100}
                         required
                     />
-                </Field>
-
-                <Field
-                    id="term-statut"
-                    label="Statut"
-                    required
-                    error={errors.statut}
-                >
-                    <Select
-                        id="term-statut"
-                        value={data.statut}
-                        onChange={(e) => setData('statut', e.target.value)}
-                    >
-                        <option value="active">Actif (ouvert aux réservations)</option>
-                        <option value="inactive">Inactif (masqué / fermé)</option>
-                    </Select>
                 </Field>
             </form>
         </Drawer>

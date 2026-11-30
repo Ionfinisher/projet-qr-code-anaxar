@@ -29,17 +29,26 @@ class DemandeRdvController extends Controller
 
     public function index(Request $request): Response
     {
+        $user = $request->user();
+        $isTerminalAdmin = $user && $user->isTerminalAdmin();
+        $terminalCode = $isTerminalAdmin ? $user->terminal?->code : null;
+
         $status = $request->query('status', 'en_attente');
         $search = trim((string) $request->query('q', ''));
         $selectedId = $request->query('id');
 
+        $baseCountQuery = DemandeRdv::query();
+        if ($isTerminalAdmin && $terminalCode) {
+            $baseCountQuery->where('terminal', $terminalCode);
+        }
+
         $counts = [
-            'all' => DemandeRdv::query()->count(),
-            'en_attente' => DemandeRdv::query()->where('status', DemandeRdv::STATUS_PENDING)->count(),
-            'partiellement_validee' => DemandeRdv::query()->where('status', DemandeRdv::STATUS_PARTIALLY_APPROVED)->count(),
-            'validee' => DemandeRdv::query()->where('status', DemandeRdv::STATUS_APPROVED)->count(),
-            'rejetee' => DemandeRdv::query()->where('status', DemandeRdv::STATUS_REJECTED)->count(),
-            'annulee' => DemandeRdv::query()->where('status', DemandeRdv::STATUS_CANCELLED)->count(),
+            'all' => (clone $baseCountQuery)->count(),
+            'en_attente' => (clone $baseCountQuery)->where('status', DemandeRdv::STATUS_PENDING)->count(),
+            'partiellement_validee' => (clone $baseCountQuery)->where('status', DemandeRdv::STATUS_PARTIALLY_APPROVED)->count(),
+            'validee' => (clone $baseCountQuery)->where('status', DemandeRdv::STATUS_APPROVED)->count(),
+            'rejetee' => (clone $baseCountQuery)->where('status', DemandeRdv::STATUS_REJECTED)->count(),
+            'annulee' => (clone $baseCountQuery)->where('status', DemandeRdv::STATUS_CANCELLED)->count(),
         ];
 
         $query = DemandeRdv::query()
@@ -51,6 +60,10 @@ class DemandeRdvController extends Controller
                 'evenements.actor',
                 'decideur',
             ]);
+
+        if ($isTerminalAdmin && $terminalCode) {
+            $query->where('terminal', $terminalCode);
+        }
 
         if ($status !== 'all' && in_array($status, [
             DemandeRdv::STATUS_PENDING,
@@ -157,6 +170,12 @@ class DemandeRdvController extends Controller
 
     public function show(Request $request, DemandeRdv $demande): RedirectResponse|JsonResponse
     {
+        $user = $request->user();
+        if ($user && $user->isTerminalAdmin()) {
+            $terminalCode = $user->terminal?->code;
+            abort_unless($terminalCode && $demande->terminal === $terminalCode, 403, 'Accès non autorisé pour ce terminal.');
+        }
+
         if ($request->wantsJson()) {
             $usage = $demande->creneau
                 ? $this->usage->forCreneau($demande->creneau, $demande->id)
@@ -200,6 +219,19 @@ class DemandeRdvController extends Controller
                 || $document->camion?->demande_rdv_id === $demande->id,
             404
         );
+
+        $user = $request->user();
+        if ($user && $user->isTerminalAdmin()) {
+            $terminalCode = $user->terminal?->code;
+            abort_unless($terminalCode && $demande->terminal === $terminalCode, 403, 'Accès non autorisé pour ce terminal.');
+
+            $document->loadMissing('pieceAFournir');
+            abort_unless(
+                $document->pieceAFournir && $document->pieceAFournir->validated_by_terminal_admin,
+                403,
+                'Ce type de document ne peut être validé que par l’administration centrale.'
+            );
+        }
 
         $this->service->validateDocument($document, $request->user());
 

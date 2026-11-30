@@ -38,6 +38,14 @@ class HandleInertiaRequests extends Middleware
                     [
                         ...$request->user()->toArray(),
                         'is_admin' => $request->user()->isAdmin(),
+                        'is_terminal_admin' => $request->user()->isTerminalAdmin(),
+                        'is_super_admin' => $request->user()->hasRole('admin'),
+                        'terminal' => $request->user()->terminal ? [
+                            'id' => $request->user()->terminal->id,
+                            'code' => $request->user()->terminal->code,
+                            'label' => $request->user()->terminal->label,
+                            'short' => $request->user()->terminal->short,
+                        ] : null,
                     ] : null,
 
             ],

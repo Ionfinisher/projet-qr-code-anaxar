@@ -18,8 +18,11 @@ class ProfileController extends Controller
      */
     public function edit(Request $request): Response
     {
+        $user = $request->user();
+        $isSubUser = $user->created_by !== null;
+
         return Inertia::render('Profile/Edit', [
-            'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
+            'mustVerifyEmail' => ($user instanceof MustVerifyEmail) && ! $isSubUser,
         ]);
     }
 

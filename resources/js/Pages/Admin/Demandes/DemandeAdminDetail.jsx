@@ -35,9 +35,10 @@ import {
 } from './DemandesParts';
 
 function DocumentLine({ docDef, meta, demande, truckStatus, truckLabel, onPreview, onValidate, validatingId }) {
-    const canValidate = truckStatus
+    const isStatusEligible = truckStatus
         ? truckStatus === 'en_attente' || (truckStatus === 'validee' && demande?.status === 'validee')
         : demande?.status === 'en_attente' || demande?.status === 'validee';
+    const canValidate = isStatusEligible && (meta?.can_validate ?? true);
     const isDocValide = meta?.statut === 'valide';
     const isValidating = validatingId === meta?.id;
 

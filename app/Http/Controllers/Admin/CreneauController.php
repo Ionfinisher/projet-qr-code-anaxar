@@ -9,6 +9,7 @@ use App\Services\CreneauUsageService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -20,11 +21,24 @@ class CreneauController extends Controller
 
     public function index(Request $request): Response
     {
-        $terminals = Terminal::query()->orderBy('code')->get(['id', 'code', 'short', 'label', 'statut']);
+        $user = $request->user();
+        $isTerminalAdmin = $user && $user->isTerminalAdmin();
+        $userTerminalId = $isTerminalAdmin ? $user->terminal_id : null;
+
+        $terminalsQuery = Terminal::query()->active()->orderBy('code');
+        if ($isTerminalAdmin && $userTerminalId) {
+            $terminalsQuery->where('id', $userTerminalId);
+        }
+        $terminals = $terminalsQuery->get(['id', 'code', 'short', 'label', 'statut']);
+
         $terminalParam = $request->query('terminal_id');
-        $selectedTerminal = $terminalParam
-            ? $terminals->firstWhere('id', (int) $terminalParam)
-            : ($terminals->firstWhere('statut', 'active') ?? $terminals->first());
+        if ($isTerminalAdmin && $userTerminalId) {
+            $selectedTerminal = $terminals->firstWhere('id', $userTerminalId);
+        } else {
+            $selectedTerminal = $terminalParam
+                ? $terminals->firstWhere('id', (int) $terminalParam)
+                : ($terminals->firstWhere('statut', 'active') ?? $terminals->first());
+        }
 
         $terminalId = $selectedTerminal?->id;
 
@@ -103,7 +117,11 @@ class CreneauController extends Controller
     public function batchStore(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'terminal_id' => ['required', 'integer', 'exists:terminals,id'],
+            'terminal_id' => [
+                'required',
+                'integer',
+                Rule::exists('terminals', 'id')->where('statut', 'active'),
+            ],
             'from' => ['required', 'date'],
             'to' => ['required', 'date', 'after_or_equal:from'],
             'days' => ['required', 'array', 'min:1'],
@@ -115,6 +133,10 @@ class CreneauController extends Controller
         ]);
 
         $terminalId = (int) $validated['terminal_id'];
+        $user = $request->user();
+        if ($user && $user->isTerminalAdmin()) {
+            abort_unless($user->terminal_id === $terminalId, 403, 'Vous ne pouvez créer de créneaux que pour votre terminal assigné.');
+        }
         $from = Carbon::parse($validated['from']);
         $to = Carbon::parse($validated['to']);
         $selectedDays = array_map('intval', $validated['days']);

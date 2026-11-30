@@ -13,7 +13,7 @@ function generatePassword() {
     return result;
 }
 
-export function AddUserDrawer({ open, onClose, profiles = [] }) {
+export function AddUserDrawer({ open, onClose, profiles = [], terminals = [] }) {
     const defaultProfile = profiles.find((p) => p.name === 'bureau')?.id || profiles[0]?.id || '';
 
     const [f, setF] = useState({
@@ -23,6 +23,7 @@ export function AddUserDrawer({ open, onClose, profiles = [] }) {
         telephone: '',
         fonction: '',
         role_id: defaultProfile,
+        terminal_id: '',
     });
     const [temp, setTemp] = useState('');
     const [busy, setBusy] = useState(false);
@@ -38,6 +39,7 @@ export function AddUserDrawer({ open, onClose, profiles = [] }) {
                 telephone: '',
                 fonction: '',
                 role_id: defaultProfile,
+                terminal_id: '',
             });
             setTemp(generatePassword());
             setErrors({});
@@ -131,6 +133,7 @@ export function AddUserDrawer({ open, onClose, profiles = [] }) {
                         set={set}
                         e={errors}
                         profiles={profiles}
+                        terminals={terminals}
                         internal={true}
                     />
 

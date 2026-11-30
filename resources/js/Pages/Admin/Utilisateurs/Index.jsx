@@ -28,6 +28,7 @@ export default function Index({
     counts = {},
     filters = {},
     profiles = [],
+    terminals = [],
     tempPassword = null,
     tempUserId = null,
 }) {
@@ -88,7 +89,14 @@ export default function Index({
             key: 'profile',
             header: 'Profil',
             render: (u) => (
-                <span className="font-medium text-slate-800">{u.profile || '—'}</span>
+                <div>
+                    <span className="font-medium text-slate-800">{u.profile || '—'}</span>
+                    {u.terminal ? (
+                        <span className="ml-1.5 inline-block text-xs font-semibold text-brand-700">
+                            · {u.terminal.label}
+                        </span>
+                    ) : null}
+                </div>
             ),
         },
         {
@@ -234,6 +242,7 @@ export default function Index({
                         u={selUser}
                         onClose={() => setOpenId(null)}
                         profiles={profiles}
+                        terminals={terminals}
                         initialTempPassword={openId === tempUserId ? tempPassword : null}
                     />
                 ) : null}
@@ -242,6 +251,7 @@ export default function Index({
                     open={adding}
                     onClose={() => setAdding(false)}
                     profiles={profiles}
+                    terminals={terminals}
                 />
             </div>
         </AuthenticatedLayout>
