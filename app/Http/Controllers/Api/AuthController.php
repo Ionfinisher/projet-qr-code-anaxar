@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\ChangePasswordRequest;
 use App\Http\Requests\Api\LoginRequest;
+use App\Http\Requests\Api\ProvisionalPasswordRequest;
 use App\Models\User;
 use App\Support\MobileAccessToken;
 use Illuminate\Http\JsonResponse;
@@ -74,12 +76,122 @@ class AuthController extends Controller
             'access_token' => $token,
             'token_type' => 'Bearer',
             'expires_at' => $expiresAt->toIso8601String(),
-            'user' => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'roles' => $user->getRoleNames()->values()->all(),
+            'user' => $this->userPayload($user),
+        ]);
+    }
+
+    public function session(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $token = $user->currentAccessToken();
+
+        return response()->json([
+            'user' => $this->userPayload($user),
+            'token' => [
+                'expires_at' => $token?->expires_at?->toIso8601String(),
             ],
+        ]);
+    }
+
+    public function changeProvisionalPassword(ProvisionalPasswordRequest $request): JsonResponse
+    {
+        $email = mb_strtolower(trim((string) $request->input('email')));
+        $key = self::throttleKey($email, $request->ip());
+
+        if (RateLimiter::tooManyAttempts($key, self::LOGIN_MAX_ATTEMPTS)) {
+            return response()->json(['message' => self::TOO_MANY_ATTEMPTS], 429)
+                ->header('Retry-After', (string) RateLimiter::availableIn($key));
+        }
+
+        $user = User::query()->where('email', $email)->first();
+        $currentPassword = (string) $request->input('current_password');
+        $hash = $user?->password ?: self::DUMMY_HASH;
+        $passwordMatches = Hash::check($currentPassword, (string) $hash);
+
+        if ($user === null || ! $passwordMatches) {
+            RateLimiter::hit($key, self::LOGIN_DECAY_SECONDS);
+
+            return response()->json(['message' => self::INVALID_CREDENTIALS], 401);
+        }
+
+        if (! $user->isAdmin() || ! $user->isActive() || ! $user->isApproved()) {
+            return response()->json(['message' => self::FORBIDDEN], 403);
+        }
+
+        if (! $user->must_change_password) {
+            return response()->json(['message' => 'Le changement de mot de passe provisoire n’est pas requis.'], 409);
+        }
+
+        $newPassword = (string) $request->input('password');
+        if (Hash::check($newPassword, (string) $user->password)) {
+            return response()->json([
+                'message' => 'Le nouveau mot de passe doit être différent du mot de passe provisoire.',
+                'errors' => [
+                    'password' => ['Le nouveau mot de passe doit être différent du mot de passe provisoire.'],
+                ],
+            ], 422);
+        }
+
+        $user->forceFill([
+            'password' => Hash::make($newPassword),
+            'must_change_password' => false,
+        ])->save();
+
+        $user->tokens()->delete();
+
+        RateLimiter::clear($key);
+
+        $expiresAt = now()->addHours(self::TOKEN_HOURS);
+        $token = $user->createToken(self::TOKEN_NAME, [self::TOKEN_ABILITY], $expiresAt)->plainTextToken;
+
+        return response()->json([
+            'access_token' => $token,
+            'token_type' => 'Bearer',
+            'expires_at' => $expiresAt->toIso8601String(),
+            'user' => $this->userPayload($user),
+        ]);
+    }
+
+    public function changePassword(ChangePasswordRequest $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $newPassword = (string) $request->input('password');
+
+        if (Hash::check($newPassword, (string) $user->password)) {
+            return response()->json([
+                'message' => 'Le nouveau mot de passe doit être différent du mot de passe actuel.',
+                'errors' => [
+                    'password' => ['Le nouveau mot de passe doit être différent du mot de passe actuel.'],
+                ],
+            ], 422);
+        }
+
+        $currentToken = $user->currentAccessToken();
+
+        $user->forceFill([
+            'password' => Hash::make($newPassword),
+            'must_change_password' => false,
+        ])->save();
+
+        $user->tokens()
+            ->when($currentToken instanceof PersonalAccessToken, fn ($query) => $query->whereKeyNot($currentToken->getKey()))
+            ->delete();
+
+        $expiresAt = now()->addHours(self::TOKEN_HOURS);
+        $accessToken = $user->createToken(self::TOKEN_NAME, [self::TOKEN_ABILITY], $expiresAt)->plainTextToken;
+
+        if ($currentToken instanceof PersonalAccessToken) {
+            $currentToken->delete();
+        }
+
+        return response()->json([
+            'message' => 'Mot de passe mis à jour.',
+            'access_token' => $accessToken,
+            'token_type' => 'Bearer',
+            'expires_at' => $expiresAt->toIso8601String(),
+            'user' => $this->userPayload($user->fresh()),
         ]);
     }
 
@@ -92,6 +204,19 @@ class AuthController extends Controller
         }
 
         return response()->json(['message' => 'Déconnecté.']);
+    }
+
+    /**
+     * @return array{id: int, name: string|null, email: string, roles: array<int, string>}
+     */
+    private function userPayload(User $user): array
+    {
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'roles' => $user->getRoleNames()->values()->all(),
+        ];
     }
 
     /**
