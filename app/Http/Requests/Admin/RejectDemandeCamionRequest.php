@@ -8,7 +8,23 @@ class RejectDemandeCamionRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('admin') ?? false;
+        $user = $this->user();
+        if (!$user) {
+            return false;
+        }
+
+        if ($user->hasRole('admin')) {
+            return true;
+        }
+
+        if ($user->hasRole('admin_terminal')) {
+            $demande = $this->route('demande');
+            if ($demande && $user->terminal) {
+                return $demande->terminal === $user->terminal->code;
+            }
+        }
+
+        return false;
     }
 
     /**

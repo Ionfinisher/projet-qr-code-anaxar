@@ -5,7 +5,7 @@ import { fmtDateTime } from '@/Lib/domain';
 import { UserFields } from './UserFields';
 import { SecretField } from './SecretField';
 
-export function UserDrawer({ u, canManage = true, onClose, profiles = [], initialTempPassword = null }) {
+export function UserDrawer({ u, canManage = true, onClose, profiles = [], terminals = [], initialTempPassword = null }) {
     const isInternal = u.kind === 'interne';
     const [mode, setMode] = useState('view');
     const [f, setF] = useState(() => ({
@@ -15,6 +15,7 @@ export function UserDrawer({ u, canManage = true, onClose, profiles = [], initia
         telephone: u.phone || '',
         fonction: u.fonction || '',
         role_id: u.profileId || '',
+        terminal_id: u.terminal_id || '',
     }));
     const [busy, setBusy] = useState(false);
     const [errors, setErrors] = useState({});
@@ -230,6 +231,7 @@ export function UserDrawer({ u, canManage = true, onClose, profiles = [], initia
                             set={set}
                             e={errors}
                             profiles={profiles}
+                            terminals={terminals}
                             internal={isInternal}
                         />
                     </div>
@@ -239,6 +241,7 @@ export function UserDrawer({ u, canManage = true, onClose, profiles = [], initia
                             items={[
                                 ['Type de compte', isInternal ? 'Administration (interne)' : `Externe (${u.acct || 'Transporteur'})`],
                                 ['Profil / Habilitations', u.profile || 'Aucun'],
+                                u.terminal ? ['Terminal assigné', `${u.terminal.label} (${u.terminal.code})`] : null,
                                 ['Adresse e-mail', u.email],
                                 ['Numéro de téléphone', u.phone || 'Non renseigné'],
                                 isInternal && u.fonction ? ['Fonction / Poste', u.fonction] : null,

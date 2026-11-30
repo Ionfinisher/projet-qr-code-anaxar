@@ -8,11 +8,13 @@ const HIST = {
   mise_a_jour: { label: 'Demande mise à jour', icon: 'pencil' },
   complements: { label: 'Compléments demandés', icon: 'file-up', tone: 'warn' },
   document_valide: { label: 'Document validé', icon: 'file-check', tone: 'ok' },
+  camion_rejete: { label: 'Camion rejeté', icon: 'circle-x', tone: 'bad' },
+  camion_renvoye: { label: 'Camion renvoyé', icon: 'send', tone: 'info' },
   validee: { label: 'Validée', icon: 'circle-check', tone: 'ok' },
   rejetee: { label: 'Rejetée', icon: 'circle-x', tone: 'bad' },
   annulee: { label: 'Annulée', icon: 'circle-x' },
 };
-const TONE = { ok: 'bg-emerald-50 text-emerald-700 ring-emerald-200', warn: 'bg-amber-50 text-amber-700 ring-amber-200', bad: 'bg-rose-50 text-rose-700 ring-rose-200' };
+const TONE = { ok: 'bg-emerald-50 text-emerald-700 ring-emerald-200', warn: 'bg-amber-50 text-amber-700 ring-amber-200', bad: 'bg-rose-50 text-rose-700 ring-rose-200', info: 'bg-brand-50 text-brand-700 ring-brand-200' };
 
 /** Historique d'un dossier (le plus récent en premier) : items [{ type, at, by, detail }]. */
 export function HistoryTimeline({ items, className }) {

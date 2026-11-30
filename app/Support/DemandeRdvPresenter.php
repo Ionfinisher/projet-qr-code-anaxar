@@ -68,11 +68,11 @@ final class DemandeRdvPresenter
             $camionPositionMap = $demande->camions()->pluck('position', 'id')->all();
         }
         $totalDocsCount = $docs->count();
-        $validatedDocsCount = $docs->filter(fn (DemandeDocument $d) => $d->isValidated())->count();
+        $validatedDocsCount = $docs->filter(fn(DemandeDocument $d) => $d->isValidated())->count();
         $allDocsValidated = $totalDocsCount > 0 && $totalDocsCount === $validatedDocsCount;
         $pendingDocsList = $docs
             // ->filter(fn (DemandeDocument $d) => ! $d->isValidated())
-            ->map(fn (DemandeDocument $d) => [
+            ->map(fn(DemandeDocument $d) => [
                 'id' => $d->id,
                 'type' => $d->type,
                 'label' => $d->typeLabel(),
@@ -99,7 +99,7 @@ final class DemandeRdvPresenter
             'pending_documents' => $pendingDocsList,
             'owner' => $demande->user ? [
                 'id' => $demande->user->id,
-                'name' => $demande->user->name ?: trim(($demande->user->prenom ?? '').' '.($demande->user->nom ?? '')),
+                'name' => $demande->user->name ?: trim(($demande->user->prenom ?? '') . ' ' . ($demande->user->nom ?? '')),
                 'company' => $demande->user->raisonsociale,
                 'email' => $demande->user->email,
                 'phone' => $demande->user->telephone,
@@ -107,12 +107,12 @@ final class DemandeRdvPresenter
                 'active' => in_array($demande->user->statut, ['approved', 'active'], true) || ! $demande->user->statut,
             ] : null,
             'trucks' => $demande->camions
-                ->map(fn (DemandeCamion $camion) => self::truck($camion, $demande))
+                ->map(fn(DemandeCamion $camion) => self::truck($camion, $demande, $viewer))
                 ->values()
                 ->all(),
             'rdvs' => $demande->camions
-                ->filter(fn (DemandeCamion $camion) => $camion->isApproved() && $camion->hasAllDocumentsValidated())
-                ->map(fn (DemandeCamion $camion) => self::rdv($camion, $demande))
+                ->filter(fn(DemandeCamion $camion) => $camion->isApproved() && $camion->hasAllDocumentsValidated())
+                ->map(fn(DemandeCamion $camion) => self::rdv($camion, $demande))
                 ->values()
                 ->all(),
             'documents' => $documents,
@@ -120,7 +120,7 @@ final class DemandeRdvPresenter
             'history' => $demande->evenements
                 ->sortBy('created_at')
                 ->values()
-                ->map(fn (DemandeEvenement $evenement) => [
+                ->map(fn(DemandeEvenement $evenement) => [
                     'type' => $evenement->type,
                     'at' => $evenement->created_at?->toIso8601String(),
                     'by' => $evenement->actor?->name,
@@ -169,12 +169,12 @@ final class DemandeRdvPresenter
                 'phone' => $demande->mandated_phone ?? '',
             ],
             'trucks' => $demande->camions
-                ->map(fn (DemandeCamion $camion) => self::truck($camion, $demande, $viewer))
+                ->map(fn(DemandeCamion $camion) => self::truck($camion, $demande, $viewer))
                 ->values()
                 ->all(),
             'rdvs' => $demande->camions
-                ->filter(fn (DemandeCamion $camion) => $camion->isApproved() && $camion->hasAllDocumentsValidated())
-                ->map(fn (DemandeCamion $camion) => self::rdv($camion, $demande))
+                ->filter(fn(DemandeCamion $camion) => $camion->isApproved() && $camion->hasAllDocumentsValidated())
+                ->map(fn(DemandeCamion $camion) => self::rdv($camion, $demande))
                 ->values()
                 ->all(),
             'docs' => self::documentsByTruck($demande, $viewer),
@@ -196,20 +196,20 @@ final class DemandeRdvPresenter
 
             $documents[(string) $camion->id] = $camionDocuments
                 ->keyBy('type')
-                ->map(fn (DemandeDocument $document) => self::document($demande, $document, $viewer))
+                ->map(fn(DemandeDocument $document) => self::document($demande, $document, $viewer))
                 ->all();
         }
 
         // Les demandes historiques peuvent contenir des documents non rattachés
         // à un camion : ils restent lisibles mais ne sont pas modifiables.
         $legacy = $demande->relationLoaded('documents')
-            ? $demande->documents->filter(fn (DemandeDocument $document) => $document->demande_camion_id === null)
+            ? $demande->documents->filter(fn(DemandeDocument $document) => $document->demande_camion_id === null)
             : $demande->documents()->whereNull('demande_camion_id')->get();
 
         if ($legacy->isNotEmpty()) {
             $documents['legacy'] = $legacy
                 ->keyBy('type')
-                ->map(fn (DemandeDocument $document) => self::document($demande, $document, $viewer))
+                ->map(fn(DemandeDocument $document) => self::document($demande, $document, $viewer))
                 ->all();
         }
 
@@ -238,8 +238,7 @@ final class DemandeRdvPresenter
         DemandeCamion $camion,
         ?DemandeRdv $demande = null,
         ?User $viewer = null
-    ): array
-    {
+    ): array {
         $demande = $demande ?? ($camion->relationLoaded('demande') ? $camion->demande : null);
         $rdvId = $demande ? RdvId::for($camion, $demande) : null;
         $documentsValidated = $camion->hasAllDocumentsValidated();
@@ -298,7 +297,7 @@ final class DemandeRdvPresenter
         $token = $canEmitToken ? self::generateToken($demande, $camion) : null;
 
         $camionDocuments = $camion->relationLoaded('documents') ? $camion->documents : $camion->documents()->get();
-        $docsMap = $camionDocuments->keyBy('type')->map(fn (DemandeDocument $doc) => [
+        $docsMap = $camionDocuments->keyBy('type')->map(fn(DemandeDocument $doc) => [
             'id' => $doc->id,
             'name' => $doc->original_name,
             'size' => $doc->size,
@@ -361,7 +360,7 @@ final class DemandeRdvPresenter
 
     public static function generateToken(DemandeRdv $demande, DemandeCamion $camion): string
     {
-        $rdvId = 'PF-'.strtoupper(substr(md5("{$demande->reference}-{$camion->id}-{$camion->position}"), 0, 6));
+        $rdvId = 'PF-' . strtoupper(substr(md5("{$demande->reference}-{$camion->id}-{$camion->position}"), 0, 6));
         $slot = $demande->creneau;
         $slotDate = $slot?->date ? $slot->date->format('Y-m-d') : now()->format('Y-m-d');
         $slotStart = $slot?->start ?? '08:00';
@@ -382,7 +381,7 @@ final class DemandeRdvPresenter
         $company = $demande->mandated_company ?: ($demande->user?->raisonsociale ?: $demande->user?->name ?: 'Transporteur');
         $driver = trim("{$camion->driver_first} {$camion->driver_last}");
         $veh = "{$camion->vehicle_country}|{$camion->vehicle_tractor}|{$camion->vehicle_trailer}";
-        $slt = str_replace('-', '', $slotDate).str_replace(':', '', $slotStart).'-'.str_replace(':', '', $slotEnd);
+        $slt = str_replace('-', '', $slotDate) . str_replace(':', '', $slotStart) . '-' . str_replace(':', '', $slotEnd);
 
         $docHashes = [];
         $camionDocuments = $camion->relationLoaded('documents') ? $camion->documents : $camion->documents()->get();
@@ -447,6 +446,17 @@ final class DemandeRdvPresenter
             ? route('transporteur.demandes.documents.download', [$demande, $document])
             : null;
 
+        $canValidate = false;
+        if ($viewer && $viewer->isAdmin()) {
+            if ($viewer->isTerminalAdmin()) {
+                $terminalCode = $viewer->terminal?->code;
+                $canValidate = $terminalCode && $demande->terminal === $terminalCode;
+            } else {
+                // Central / super admin can validate any document
+                $canValidate = true;
+            }
+        }
+
         return [
             'id' => $document->id,
             'camion_id' => $document->demande_camion_id,
@@ -462,6 +472,7 @@ final class DemandeRdvPresenter
             'validated_by' => $document->relationLoaded('validator') ? $document->validator?->name : null,
             'preview_url' => $previewUrl,
             'url' => $downloadUrl,
+            'can_validate' => $canValidate,
         ];
     }
 

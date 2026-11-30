@@ -4,6 +4,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { PageHeader } from '@/Components/ui/Navigation';
 import { Button } from '@/Components/ui/Button';
 import { Badge } from '@/Components/ui/Badge';
+import { Switch } from '@/Components/ui/Choice';
 import { EmptyState } from '@/Components/ui/Feedback';
 import { Icon } from '@/Components/ui/Icon';
 import Swal from 'sweetalert2';
@@ -12,6 +13,37 @@ import { TerminalDrawer } from './TerminalDrawer';
 export default function Index({ auth, terminals = [] }) {
     const [editingTerminal, setEditingTerminal] = useState(null);
     const [drawerOpen, setDrawerOpen] = useState(false);
+    const [togglingId, setTogglingId] = useState(null);
+
+    const toggleStatus = async (terminal) => {
+        const isActivating = terminal.statut !== 'active';
+
+        const result = await Swal.fire({
+            title: isActivating
+                ? `Activer le terminal ${terminal.code} ?`
+                : `Désactiver le terminal ${terminal.code} ?`,
+            text: isActivating
+                ? `Le terminal "${terminal.label}" sera de nouveau ouvert aux réservations et ses utilisateurs associés pourront se connecter.`
+                : `Les utilisateurs rattachés au terminal "${terminal.label}" ne pourront plus se connecter et ce terminal ne sera plus proposé pour les réservations ou créneaux.`,
+            icon: isActivating ? 'question' : 'warning',
+            showCancelButton: true,
+            confirmButtonText: isActivating ? 'Oui, activer' : 'Oui, désactiver',
+            cancelButtonText: 'Annuler',
+            confirmButtonColor: isActivating ? '#0284c7' : '#e11d48',
+        });
+
+        if (!result.isConfirmed) return;
+
+        setTogglingId(terminal.id);
+        router.patch(
+            route('admin.terminals.toggle', terminal.id),
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setTogglingId(null),
+            }
+        );
+    };
 
     const openCreate = () => {
         setEditingTerminal(null);
@@ -107,11 +139,21 @@ export default function Index({ auth, terminals = [] }) {
                                             </span>
                                         </td>
                                         <td className="px-5 py-4">
-                                            {t.statut === 'active' ? (
-                                                <Badge tone="ok">Actif</Badge>
-                                            ) : (
-                                                <Badge tone="neutral">Inactif</Badge>
-                                            )}
+                                            <div className="flex items-center gap-2.5">
+                                                <Switch
+                                                    checked={t.statut === 'active'}
+                                                    disabled={togglingId === t.id}
+                                                    onChange={() => toggleStatus(t)}
+                                                    className="w-auto"
+                                                />
+                                                <span className="text-xs font-medium text-slate-700">
+                                                    {t.statut === 'active' ? (
+                                                        <span className="text-emerald-700">Actif</span>
+                                                    ) : (
+                                                        <span className="text-slate-400">Inactif</span>
+                                                    )}
+                                                </span>
+                                            </div>
                                         </td>
                                         <td className="px-5 py-4 text-right">
                                             <div className="flex items-center justify-end gap-1.5">

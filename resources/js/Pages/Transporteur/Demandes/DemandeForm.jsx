@@ -246,10 +246,42 @@ export default function DemandeForm({ mode = 'create', truckMode = 'single', dem
     const totalDocs = form.data.trucks.reduce((sum, truck) => sum + docsComplete(truck.key), 0);
     const expectedDocs = form.data.trucks.length * rdvDocs.length;
 
+    const revalidateUniqueRules = (trucks) => {
+        // Collect errors to clear and new errors to set
+        const keysToClear = [];
+        const uniqueErrors = {};
+
+        TRUCK_UNIQUE_RULES.forEach((rule) => {
+            const seen = new Map();
+            trucks.forEach((truck, index) => {
+                const key = `trucks.${index}.${rule.field}`;
+                if (form.errors[key] === rule.message) {
+                    keysToClear.push(key);
+                }
+
+                const value = rule.value(truck);
+                if (!value) return;
+                if (seen.has(value)) {
+                    uniqueErrors[key] = rule.message;
+                    uniqueErrors[`trucks.${seen.get(value)}.${rule.field}`] = rule.message;
+                } else {
+                    seen.set(value, index);
+                }
+            });
+        });
+
+        if (keysToClear.length > 0) {
+            form.clearErrors(...keysToClear);
+        }
+        if (Object.keys(uniqueErrors).length > 0) {
+            form.setError(uniqueErrors);
+        }
+    };
+
     const setTemplateTruck = (key, patch) => {
-        form.setData((data) => ({
-            ...data,
-            trucks: data.trucks.map((truck, index) => {
+        let updatedTrucks = form.data.trucks;
+        form.setData((data) => {
+            const nextTrucks = data.trucks.map((truck, index) => {
                 const currentKey = truck.key || truck.rdvId || `inertia-${index}`;
                 if (currentKey !== key) return truck;
 
@@ -257,22 +289,66 @@ export default function DemandeForm({ mode = 'create', truckMode = 'single', dem
                 const driver = { ...next.driver };
                 const vehicle = { ...next.vehicle };
                 const container = { ...next.container };
-                if ('first' in patch) driver.first = patch.first;
-                if ('last' in patch) driver.last = patch.last;
+                if ('first' in patch) {
+                    driver.first = patch.first;
+                    if (patch.first?.trim()) form.clearErrors(`trucks.${index}.driver.first`);
+                }
+                if ('last' in patch) {
+                    driver.last = patch.last;
+                    if (patch.last?.trim()) form.clearErrors(`trucks.${index}.driver.last`);
+                }
                 if ('phoneCc' in patch) driver.phone_cc = patch.phoneCc;
-                if ('phone' in patch) driver.phone_national = patch.phone;
-                if ('license' in patch) driver.license = patch.license;
-                if ('country' in patch) vehicle.country = patch.country;
-                if ('tractor' in patch) vehicle.tractor = patch.tractor;
-                if ('trailer' in patch) vehicle.trailer = patch.trailer;
-                if ('container' in patch) container.number = patch.container;
-                if ('iso' in patch) container.iso = patch.iso;
-                if ('bl' in patch) container.bl = patch.bl;
-                if ('goods' in patch) container.goods = patch.goods;
-                if ('vgm' in patch) container.vgm = patch.vgm;
+                if ('phone' in patch) {
+                    driver.phone_national = patch.phone;
+                    if (patch.phone?.trim()) form.clearErrors(`trucks.${index}.driver.phone`);
+                }
+                if ('license' in patch) {
+                    driver.license = patch.license;
+                    if (patch.license?.trim()) form.clearErrors(`trucks.${index}.driver.license`);
+                }
+                if ('country' in patch) {
+                    vehicle.country = patch.country;
+                    if (patch.country) form.clearErrors(`trucks.${index}.vehicle.country`);
+                }
+                if ('tractor' in patch) {
+                    vehicle.tractor = patch.tractor;
+                    if (patch.tractor?.trim()) form.clearErrors(`trucks.${index}.vehicle.tractor`);
+                }
+                if ('trailer' in patch) {
+                    vehicle.trailer = patch.trailer;
+                    if (patch.trailer?.trim()) form.clearErrors(`trucks.${index}.vehicle.trailer`);
+                }
+                if ('container' in patch) {
+                    container.number = patch.container;
+                    if (patch.container?.trim()) form.clearErrors(`trucks.${index}.container.number`);
+                }
+                if ('iso' in patch) {
+                    container.iso = patch.iso;
+                    if (patch.iso) form.clearErrors(`trucks.${index}.container.iso`);
+                }
+                if ('bl' in patch) {
+                    container.bl = patch.bl;
+                    if (patch.bl?.trim()) form.clearErrors(`trucks.${index}.container.bl`);
+                }
+                if ('goods' in patch) {
+                    container.goods = patch.goods;
+                    if (patch.goods?.trim()) form.clearErrors(`trucks.${index}.container.goods`);
+                }
+                if ('vgm' in patch) {
+                    container.vgm = patch.vgm;
+                    if (patch.vgm) form.clearErrors(`trucks.${index}.container.vgm`);
+                }
                 return { ...next, driver, vehicle, container };
-            }),
-        }));
+            });
+            updatedTrucks = nextTrucks;
+            return { ...data, trucks: nextTrucks };
+        });
+
+        // If any unique field was modified, revalidate unique rules immediately
+        const uniqueKeys = ['phone', 'phoneCc', 'license', 'tractor', 'trailer', 'container', 'bl'];
+        if (uniqueKeys.some((k) => k in patch)) {
+            revalidateUniqueRules(updatedTrucks);
+        }
     };
 
     // Garantit que chaque camion possède son propre jeu de 6 documents, et supprime
@@ -308,7 +384,19 @@ export default function DemandeForm({ mode = 'create', truckMode = 'single', dem
         }));
     };
 
-    const setTruckValue = (index, section, field, value) => patchTruck(index, section, { [field]: value });
+    const setTruckValue = (index, section, field, value) => {
+        patchTruck(index, section, { [field]: value });
+        if (value && typeof value === 'string' && value.trim()) {
+            form.clearErrors(`trucks.${index}.${section}.${field}`);
+        } else if (value && typeof value !== 'string') {
+            form.clearErrors(`trucks.${index}.${section}.${field}`);
+        }
+
+        // Revalidate unique rules on updated state
+        setTimeout(() => {
+            revalidateUniqueRules(form.data.trucks);
+        }, 0);
+    };
 
     const addTruck = () => {
         if (form.data.trucks.length >= MAX_TRUCKS) return;
@@ -317,14 +405,26 @@ export default function DemandeForm({ mode = 'create', truckMode = 'single', dem
 
     const removeTruck = (index) => {
         if (form.data.trucks.length === 1) return;
-        form.setData((data) => syncDocsForTrucks({
-            ...data,
-            trucks: data.trucks.filter((_, i) => i !== index),
-        }));
+        form.setData((data) => {
+            const nextData = syncDocsForTrucks({
+                ...data,
+                trucks: data.trucks.filter((_, i) => i !== index),
+            });
+            setTimeout(() => {
+                revalidateUniqueRules(nextData.trucks);
+            }, 0);
+            return nextData;
+        });
     };
 
     const setMandated = (patch) => {
         form.setData((data) => ({ ...data, mandated: { ...data.mandated, ...patch } }));
+        Object.keys(patch).forEach((key) => {
+            if (patch[key]) {
+                form.clearErrors(`mandated.${key}`);
+                if (key === 'phone_national') form.clearErrors('mandated.phone');
+            }
+        });
     };
 
     const upload = async (truckKey, type, file) => {
@@ -484,70 +584,83 @@ export default function DemandeForm({ mode = 'create', truckMode = 'single', dem
 
     const goNext = () => {
         setAttempted(true);
+        const newErrors = {};
+
         if (step === 0) {
             if (!form.data.op) {
-                form.setError('op', 'Sélectionnez un type d’opération.');
-                return;
+                newErrors.op = 'Sélectionnez un type d’opération.';
             }
             if (!form.data.terminal) {
-                form.setError('terminal', 'Sélectionnez un terminal.');
-                return;
+                newErrors.terminal = 'Sélectionnez un terminal.';
             }
             if (!form.data.slot) {
-                form.setError('slot', 'Sélectionnez un créneau disponible.');
-                return;
+                newErrors.slot = 'Sélectionnez un créneau disponible.';
             }
         }
+
         if (step === 1) {
             const needsContainer = form.data.op !== 'MTP';
-            const incomplete = form.data.trucks.findIndex((truck) => (
-                !truck.driver.first.trim()
-                || !truck.driver.last.trim()
-                || !truck.driver.phone_national.trim()
-                || !truck.driver.license.trim()
-                || !truck.vehicle.tractor.trim()
-                || (needsContainer && !truck.container.number.trim())
-                || (needsBlAndGoods && (!truck.container.bl.trim() || !truck.container.goods.trim()))
-            ));
 
-            if (incomplete >= 0) {
-                form.setError(`trucks.${incomplete}.driver.first`, 'Complétez les informations du camion.');
-                return;
-            }
+            form.data.trucks.forEach((truck, index) => {
+                if (!truck.driver.first.trim()) {
+                    newErrors[`trucks.${index}.driver.first`] = 'Le prénom du chauffeur est obligatoire.';
+                }
+                if (!truck.driver.last.trim()) {
+                    newErrors[`trucks.${index}.driver.last`] = 'Le nom du chauffeur est obligatoire.';
+                }
+                if (!truck.driver.phone_national.trim()) {
+                    newErrors[`trucks.${index}.driver.phone`] = 'Le numéro de téléphone du chauffeur est obligatoire.';
+                }
+                if (!truck.driver.license.trim()) {
+                    newErrors[`trucks.${index}.driver.license`] = 'Le numéro de permis de conduire est obligatoire.';
+                }
+                if (!truck.vehicle.tractor.trim()) {
+                    newErrors[`trucks.${index}.vehicle.tractor`] = 'L’immatriculation du tracteur est obligatoire.';
+                }
+                if (needsContainer && !truck.container.number.trim()) {
+                    newErrors[`trucks.${index}.container.number`] = 'Le numéro de conteneur est obligatoire.';
+                }
+                if (needsBlAndGoods) {
+                    if (!truck.container.bl.trim()) {
+                        newErrors[`trucks.${index}.container.bl`] = 'Le numéro de connaissement (BL) est obligatoire.';
+                    }
+                    if (!truck.container.goods.trim()) {
+                        newErrors[`trucks.${index}.container.goods`] = 'La désignation de la marchandise est obligatoire.';
+                    }
+                }
+            });
 
             for (const rule of TRUCK_UNIQUE_RULES) {
-                const seen = new Set();
-                const clash = form.data.trucks.findIndex((truck) => {
+                const seen = new Map();
+                form.data.trucks.forEach((truck, index) => {
                     const value = rule.value(truck);
-                    if (!value) return false;
-                    if (seen.has(value)) return true;
-                    seen.add(value);
-                    return false;
+                    if (!value) return;
+                    if (seen.has(value)) {
+                        newErrors[`trucks.${index}.${rule.field}`] = rule.message;
+                        newErrors[`trucks.${seen.get(value)}.${rule.field}`] = rule.message;
+                    } else {
+                        seen.set(value, index);
+                    }
                 });
-
-                if (clash >= 0) {
-                    form.setError(`trucks.${clash}.${rule.field}`, rule.message);
-                    return;
-                }
             }
         }
+
         if (step === 2) {
-            const incompleteIndex = form.data.trucks.findIndex((truck) => (
-                rdvDocs.some((doc) => !form.data.docs?.[String(truck.key)]?.[doc.key])
-            ));
-
-            if (incompleteIndex >= 0) {
-                const truck = form.data.trucks[incompleteIndex];
+            form.data.trucks.forEach((truck, index) => {
                 const key = String(truck.key);
-                const missing = rdvDocs.find((doc) => !form.data.docs?.[key]?.[doc.key]);
-
-                form.setError(
-                    `docs.${key}.${missing.key}`,
-                    `Le document « ${missing.label} » est obligatoire pour le camion ${incompleteIndex + 1}.`,
-                );
-                return;
-            }
+                rdvDocs.forEach((doc) => {
+                    if (!form.data.docs?.[key]?.[doc.key]) {
+                        newErrors[`docs.${key}.${doc.key}`] = `Le document « ${doc.label} » est obligatoire pour le camion ${index + 1}.`;
+                    }
+                });
+            });
         }
+
+        if (Object.keys(newErrors).length > 0) {
+            form.setError(newErrors);
+            return;
+        }
+
         if (step < 3) {
             setStep((current) => current + 1);
             window.scrollTo({ top: 0, behavior: 'smooth' });

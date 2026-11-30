@@ -39,14 +39,13 @@ class TerminalController extends Controller
             'code' => ['required', 'string', 'max:10', 'regex:/^[A-Z0-9_-]+$/i', 'unique:terminals,code'],
             'short' => ['required', 'string', 'max:20'],
             'label' => ['required', 'string', 'max:100'],
-            'statut' => ['required', 'string', Rule::in(['active', 'inactive'])],
         ]);
 
         Terminal::create([
             'code' => strtoupper(trim($validated['code'])),
             'short' => trim($validated['short']),
             'label' => trim($validated['label']),
-            'statut' => $validated['statut'],
+            'statut' => 'active',
             'created_by' => $request->user()?->id,
         ]);
 
@@ -61,20 +60,33 @@ class TerminalController extends Controller
             'code' => ['required', 'string', 'max:10', 'regex:/^[A-Z0-9_-]+$/i', Rule::unique('terminals', 'code')->ignore($terminal->id)],
             'short' => ['required', 'string', 'max:20'],
             'label' => ['required', 'string', 'max:100'],
-            'statut' => ['required', 'string', Rule::in(['active', 'inactive'])],
         ]);
 
         $terminal->update([
             'code' => strtoupper(trim($validated['code'])),
             'short' => trim($validated['short']),
             'label' => trim($validated['label']),
-            'statut' => $validated['statut'],
             'updated_by' => $request->user()?->id,
         ]);
 
         return redirect()
             ->route('admin.terminals.index')
             ->with('success', 'Terminal mis à jour.');
+    }
+
+    public function toggle(Request $request, Terminal $terminal): RedirectResponse
+    {
+        $newStatus = $terminal->statut === 'active' ? 'inactive' : 'active';
+        $terminal->update([
+            'statut' => $newStatus,
+            'updated_by' => $request->user()?->id,
+        ]);
+
+        $statusLabel = $newStatus === 'active' ? 'activé' : 'désactivé';
+
+        return redirect()
+            ->route('admin.terminals.index')
+            ->with('success', "Terminal {$terminal->code} {$statusLabel}.");
     }
 
     public function destroy(Terminal $terminal): RedirectResponse

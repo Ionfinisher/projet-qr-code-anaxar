@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Providers\RouteServiceProvider;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -20,11 +21,23 @@ class PasswordController extends Controller
             'password' => ['required', Password::defaults(), 'confirmed'],
         ]);
 
-        $request->user()->update([
+        $user = $request->user();
+        $updates = [
             'password' => Hash::make($validated['password']),
             'must_change_password' => false,
-        ]);
+        ];
 
-        return back()->with('success', 'Mot de passe mis à jour.');
+        // Pour un sous-utilisateur créé par un admin (created_by non nul), pas besoin de vérifier les emails
+        if ($user->created_by !== null && $user->email_verified_at === null) {
+            $updates['email_verified_at'] = now();
+        }
+
+        $user->update($updates);
+
+        $destination = $user->isTerminalAdmin()
+            ? route('admin.demandes.index')
+            : ($user->isAdmin() ? route('admin.dashboard') : RouteServiceProvider::HOME);
+
+        return redirect()->intended($destination)->with('success', 'Mot de passe mis à jour avec succès.');
     }
 }

@@ -38,6 +38,16 @@ class AuthenticatedSessionController extends Controller
 
         $user = $request->user();
 
+        // Si l'utilisateur est rattaché à un terminal spécifique, vérifier que ce terminal est actif
+        if ($user->terminal_id !== null) {
+            $user->loadMissing('terminal');
+            if ($user->terminal && $user->terminal->statut !== 'active') {
+                Auth::logout();
+
+                return back()->with('error', 'Connexion impossible : le terminal associé à votre compte est actuellement désactivé.');
+            }
+        }
+
         if (! $user->isApproved() && ! $user->isAdmin()) {
             Auth::logout();
 
@@ -57,7 +67,9 @@ class AuthenticatedSessionController extends Controller
                 ->with('success', 'Vous devez modifier votre mot de passe temporaire.');
         }
 
-        $home = $user->isAdmin() ? route('admin.dashboard') : RouteServiceProvider::HOME;
+        $home = $user->isTerminalAdmin()
+            ? route('admin.demandes.index')
+            : ($user->isAdmin() ? route('admin.dashboard') : RouteServiceProvider::HOME);
 
         return redirect()->intended($home)->with('success', 'Connexion réussie.');
     }

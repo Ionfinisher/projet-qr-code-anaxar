@@ -19,15 +19,17 @@ export default function AuthenticatedLayout({ user: propUser, header, children }
     const isCurrent = (pattern) => typeof route === 'function' && typeof route().current === 'function' && route().current(pattern);
 
     const userName = user?.name || `${user?.prenom ?? ''} ${user?.nom ?? ''}`.trim() || 'Utilisateur';
-    const userRole = user?.is_admin
-        ? 'Administration'
-        : user?.user_type === 'societe'
-            ? (user?.raisonsociale || 'Société')
-            : user?.user_type === 'particulier'
-                ? 'Transporteur'
-                : user?.user_type === 'transitaire'
-                    ? (user?.raisonsociale || 'Transitaire')
-                    : 'Utilisateur';
+    const userRole = user?.is_terminal_admin
+        ? `Admin Terminal · ${user?.terminal?.label || 'Terminal'}`
+        : user?.is_admin
+            ? 'Administration'
+            : user?.user_type === 'societe'
+                ? (user?.raisonsociale || 'Société')
+                : user?.user_type === 'particulier'
+                    ? 'Transporteur'
+                    : user?.user_type === 'transitaire'
+                        ? (user?.raisonsociale || 'Transitaire')
+                        : 'Utilisateur';
 
     const approved = !user?.statut || ['approved', 'active'].includes(user.statut);
     const isTransporteur = !user?.is_admin
@@ -42,6 +44,9 @@ export default function AuthenticatedLayout({ user: propUser, header, children }
         );
     }
 
+    const isTerminalAdmin = !!user?.is_terminal_admin;
+    const isSuperAdmin = !!user?.is_super_admin || (!!user?.is_admin && !isTerminalAdmin);
+
     const navigation = [
         {
             key: 'dashboard',
@@ -51,7 +56,7 @@ export default function AuthenticatedLayout({ user: propUser, header, children }
                 : route('dashboard'),
             active: user?.is_admin ? isCurrent('admin.dashboard') : isCurrent('dashboard'),
             icon: 'layout-dashboard',
-            visible: true,
+            visible: !isTerminalAdmin,
         },
         {
             key: 'transporteur-creneaux',
@@ -91,7 +96,7 @@ export default function AuthenticatedLayout({ user: propUser, header, children }
             href: routeExists('admin.registrations.index') ? route('admin.registrations.index') : '#',
             active: isCurrent('admin.registrations.*'),
             icon: 'user-check',
-            visible: !!user?.is_admin && routeExists('admin.registrations.index'),
+            visible: isSuperAdmin && routeExists('admin.registrations.index'),
         },
         {
             key: 'admin-demandes',
@@ -123,7 +128,7 @@ export default function AuthenticatedLayout({ user: propUser, header, children }
             href: routeExists('admin.terminals.index') ? route('admin.terminals.index') : '#',
             active: isCurrent('admin.terminals.*'),
             icon: 'anchor',
-            visible: !!user?.is_admin && routeExists('admin.terminals.index'),
+            visible: isSuperAdmin && routeExists('admin.terminals.index'),
         },
         {
             key: 'users',
@@ -131,7 +136,7 @@ export default function AuthenticatedLayout({ user: propUser, header, children }
             href: routeExists('admin.utilisateurs.index') ? route('admin.utilisateurs.index') : '#',
             active: isCurrent('admin.utilisateurs.*'),
             icon: 'users',
-            visible: !!user?.is_admin && routeExists('admin.utilisateurs.index'),
+            visible: isSuperAdmin && routeExists('admin.utilisateurs.index'),
         },
         {
             key: 'profiles',
@@ -139,7 +144,7 @@ export default function AuthenticatedLayout({ user: propUser, header, children }
             href: routeExists('admin.profils.index') ? route('admin.profils.index') : '#',
             active: isCurrent('admin.profils.*'),
             icon: 'shield',
-            visible: !!user?.is_admin && routeExists('admin.profils.index'),
+            visible: isSuperAdmin && routeExists('admin.profils.index'),
         },
         {
             key: 'permissions',
@@ -147,7 +152,7 @@ export default function AuthenticatedLayout({ user: propUser, header, children }
             href: routeExists('admin.permissions.index') ? route('admin.permissions.index') : '#',
             active: isCurrent('admin.permissions.*'),
             icon: 'lock',
-            visible: !!user?.is_admin && routeExists('admin.permissions.index'),
+            visible: isSuperAdmin && routeExists('admin.permissions.index'),
         },
     ].filter(item => item.visible);
 

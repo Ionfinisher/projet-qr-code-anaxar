@@ -55,15 +55,15 @@ Route::post('/registration/{numeroDossier}', [RegistrationEditController::class,
     ->middleware('throttle:10,1')
     ->name('registration.update');
 
-Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
-    Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
-    Route::get('/registrations', [AdminRegistrationController::class, 'index'])->name('registrations.index');
-    Route::get('/registrations/{inscription}', [AdminRegistrationController::class, 'show'])->name('registrations.show');
-    Route::post('/registrations/{inscription}/approve', [AdminRegistrationController::class, 'approve'])->name('registrations.approve');
-    Route::post('/registrations/{inscription}/complements', [AdminRegistrationController::class, 'requestComplements'])->name('registrations.complements');
-    Route::post('/registrations/{inscription}/reject', [AdminRegistrationController::class, 'reject'])->name('registrations.reject');
-    Route::get('/registration-documents/{piece}/preview', [AdminRegistrationController::class, 'preview'])->name('registrations.documents.preview');
-    Route::get('/registration-documents/{piece}/download', [AdminRegistrationController::class, 'download'])->name('registrations.documents.download');
+Route::middleware(['auth', 'role:admin|admin_terminal'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/', [AdminDashboardController::class, 'index'])->middleware('role:admin')->name('dashboard');
+    Route::get('/registrations', [AdminRegistrationController::class, 'index'])->middleware('role:admin')->name('registrations.index');
+    Route::get('/registrations/{inscription}', [AdminRegistrationController::class, 'show'])->middleware('role:admin')->name('registrations.show');
+    Route::post('/registrations/{inscription}/approve', [AdminRegistrationController::class, 'approve'])->middleware('role:admin')->name('registrations.approve');
+    Route::post('/registrations/{inscription}/complements', [AdminRegistrationController::class, 'requestComplements'])->middleware('role:admin')->name('registrations.complements');
+    Route::post('/registrations/{inscription}/reject', [AdminRegistrationController::class, 'reject'])->middleware('role:admin')->name('registrations.reject');
+    Route::get('/registration-documents/{piece}/preview', [AdminRegistrationController::class, 'preview'])->middleware('role:admin')->name('registrations.documents.preview');
+    Route::get('/registration-documents/{piece}/download', [AdminRegistrationController::class, 'download'])->middleware('role:admin')->name('registrations.documents.download');
 
     Route::get('/creneaux', [CreneauController::class, 'index'])->name('creneaux.index');
     Route::post('/creneaux/batch', [CreneauController::class, 'batchStore'])->name('creneaux.batch');
@@ -83,22 +83,23 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
 
     Route::get('/rendez-vous', [AdminRdvController::class, 'index'])->name('rdv.index');
 
-    Route::get('/terminals', [AdminTerminalController::class, 'index'])->name('terminals.index');
-    Route::post('/terminals', [AdminTerminalController::class, 'store'])->name('terminals.store');
-    Route::put('/terminals/{terminal}', [AdminTerminalController::class, 'update'])->name('terminals.update');
-    Route::delete('/terminals/{terminal}', [AdminTerminalController::class, 'destroy'])->name('terminals.destroy');
+    Route::get('/terminals', [AdminTerminalController::class, 'index'])->middleware('role:admin')->name('terminals.index');
+    Route::post('/terminals', [AdminTerminalController::class, 'store'])->middleware('role:admin')->name('terminals.store');
+    Route::put('/terminals/{terminal}', [AdminTerminalController::class, 'update'])->middleware('role:admin')->name('terminals.update');
+    Route::patch('/terminals/{terminal}/toggle', [AdminTerminalController::class, 'toggle'])->middleware('role:admin')->name('terminals.toggle');
+    Route::delete('/terminals/{terminal}', [AdminTerminalController::class, 'destroy'])->middleware('role:admin')->name('terminals.destroy');
 
-    Route::get('/profils', [AdminProfileController::class, 'index'])->name('profils.index');
-    Route::post('/profils', [AdminProfileController::class, 'store'])->name('profils.store');
-    Route::put('/profils/{role}', [AdminProfileController::class, 'update'])->name('profils.update');
-    Route::delete('/profils/{role}', [AdminProfileController::class, 'destroy'])->name('profils.destroy');
+    Route::get('/profils', [AdminProfileController::class, 'index'])->middleware('role:admin')->name('profils.index');
+    Route::post('/profils', [AdminProfileController::class, 'store'])->middleware('role:admin')->name('profils.store');
+    Route::put('/profils/{role}', [AdminProfileController::class, 'update'])->middleware('role:admin')->name('profils.update');
+    Route::delete('/profils/{role}', [AdminProfileController::class, 'destroy'])->middleware('role:admin')->name('profils.destroy');
 
-    Route::get('/utilisateurs', [AdminUserController::class, 'index'])->name('utilisateurs.index');
-    Route::post('/utilisateurs', [AdminUserController::class, 'store'])->name('utilisateurs.store');
-    Route::put('/utilisateurs/{user}', [AdminUserController::class, 'update'])->name('utilisateurs.update');
-    Route::patch('/utilisateurs/{user}/toggle', [AdminUserController::class, 'toggle'])->name('utilisateurs.toggle');
-    Route::post('/utilisateurs/{user}/reset-password', [AdminUserController::class, 'resetPassword'])->name('utilisateurs.reset-password');
-    Route::delete('/utilisateurs/{user}', [AdminUserController::class, 'destroy'])->name('utilisateurs.destroy');
+    Route::get('/utilisateurs', [AdminUserController::class, 'index'])->middleware('role:admin')->name('utilisateurs.index');
+    Route::post('/utilisateurs', [AdminUserController::class, 'store'])->middleware('role:admin')->name('utilisateurs.store');
+    Route::put('/utilisateurs/{user}', [AdminUserController::class, 'update'])->middleware('role:admin')->name('utilisateurs.update');
+    Route::patch('/utilisateurs/{user}/toggle', [AdminUserController::class, 'toggle'])->middleware('role:admin')->name('utilisateurs.toggle');
+    Route::post('/utilisateurs/{user}/reset-password', [AdminUserController::class, 'resetPassword'])->middleware('role:admin')->name('utilisateurs.reset-password');
+    Route::delete('/utilisateurs/{user}', [AdminUserController::class, 'destroy'])->middleware('role:admin')->name('utilisateurs.destroy');
 });
 
 Route::middleware(['auth', 'verified', 'transporteur'])

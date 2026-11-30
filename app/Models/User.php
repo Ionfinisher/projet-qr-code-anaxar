@@ -50,6 +50,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'firebase_token',
         'name',
         'user_type',
+        'terminal_id',
         'must_change_password',
         'fonction',
         'last_login_at',
@@ -117,7 +118,17 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function isAdmin(): bool
     {
-        return $this->hasRole('admin');
+        return $this->hasRole('admin') || $this->hasRole('admin_terminal');
+    }
+
+    public function isTerminalAdmin(): bool
+    {
+        return $this->hasRole('admin_terminal');
+    }
+
+    public function terminal(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Terminal::class, 'terminal_id');
     }
 
     public function creator()

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Terminal;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ class UserController extends Controller
         $search = mb_substr(trim((string) $request->query('q', '')), 0, 50);
 
         // L'administrateur ne voit que les utilisateurs qu'il a créés
-        $query = User::query()->where('created_by', $adminId)->with(['roles']);
+        $query = User::query()->where('created_by', $adminId)->with(['roles', 'terminal']);
 
         // Recherche textuelle
         if ($search !== '') {
@@ -79,14 +80,29 @@ class UserController extends Controller
                 'acct' => $u->user_type,
                 'profile' => $role?->name ?? ($u->isAdmin() ? 'admin' : ($u->user_type ?: 'Utilisateur')),
                 'profileId' => $role?->id,
+                'terminal_id' => $u->terminal_id,
+                'terminal' => $u->terminal ? [
+                    'id' => $u->terminal->id,
+                    'label' => $u->terminal->label,
+                    'code' => $u->terminal->code,
+                    'short' => $u->terminal->short,
+                ] : null,
                 'lastLoginAt' => $u->last_login_at?->toISOString(),
                 'createdAt' => $u->created_at?->toISOString(),
                 'must_change_password' => (bool) $u->must_change_password,
             ];
         });
 
-        // L'administrateur ne peut attribuer que les profils qu'il a créés
-        $profiles = Role::query()->where('created_by', $adminId)->orderBy('name')->get(['id', 'name', 'kind', 'description']);
+        // L'administrateur ne peut attribuer que les profils qu'il a créés ou les profils système internes
+        $profiles = Role::query()
+            ->where(function ($q) use ($adminId) {
+                $q->where('created_by', $adminId)
+                    ->orWhere('is_system', true);
+            })
+            ->orderBy('name')
+            ->get(['id', 'name', 'kind', 'description']);
+
+        $terminals = Terminal::query()->active()->orderBy('label')->get(['id', 'label', 'code', 'short']);
 
         return Inertia::render('Admin/Utilisateurs/Index', [
             'users' => $users,
@@ -96,6 +112,7 @@ class UserController extends Controller
                 'q' => $search,
             ],
             'profiles' => $profiles,
+            'terminals' => $terminals,
             'tempPassword' => $request->session()->get('tempPassword'),
             'tempUserId' => $request->session()->get('tempUserId'),
         ]);
@@ -113,8 +130,11 @@ class UserController extends Controller
             'fonction' => ['nullable', 'string', 'max:255'],
             'role_id' => [
                 'required',
-                Rule::exists('roles', 'id')->where('created_by', $adminId),
+                Rule::exists('roles', 'id')->where(function ($q) use ($adminId) {
+                    $q->where('created_by', $adminId)->orWhere('is_system', true);
+                }),
             ],
+            'terminal_id' => ['nullable', 'exists:terminals,id'],
             'temp_password' => ['nullable', 'string', 'min:8'],
         ]);
 
@@ -127,6 +147,7 @@ class UserController extends Controller
             'email' => Str::lower(trim($validated['email'])),
             'telephone' => $validated['telephone'] ?? null,
             'fonction' => $validated['fonction'] ?? null,
+            'terminal_id' => $validated['terminal_id'] ?? null,
             'password' => Hash::make($tempPassword),
             'statut' => User::STATUS_ACTIVE,
             'must_change_password' => true,
@@ -161,8 +182,11 @@ class UserController extends Controller
             'fonction' => ['nullable', 'string', 'max:255'],
             'role_id' => [
                 'nullable',
-                Rule::exists('roles', 'id')->where('created_by', $adminId),
+                Rule::exists('roles', 'id')->where(function ($q) use ($adminId) {
+                    $q->where('created_by', $adminId)->orWhere('is_system', true);
+                }),
             ],
+            'terminal_id' => ['nullable', 'exists:terminals,id'],
         ]);
 
         if (! $isTransporteur) {
@@ -170,6 +194,7 @@ class UserController extends Controller
             $user->prenom = trim($validated['prenom']);
             $user->name = trim("{$validated['prenom']} {$validated['nom']}");
             $user->fonction = $validated['fonction'] ?? null;
+            $user->terminal_id = $validated['terminal_id'] ?? null;
         }
 
         $user->email = Str::lower(trim($validated['email']));
