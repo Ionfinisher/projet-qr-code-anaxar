@@ -82,7 +82,7 @@ class RdvController extends Controller
             } elseif ($r['exitAt']) {
                 $counts['done']++;
             } elseif ($r['entryAt']) {
-                $counts['port']++;
+                $counts['port']++;  
             } elseif ($r['arrivedAt']) {
                 $counts['gate']++;
             } elseif ($endTs < $now) {

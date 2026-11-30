@@ -11,9 +11,17 @@ class DemandeCamion extends Model
 {
     use HasFactory;
 
+<<<<<<< Updated upstream
     public const REVIEW_PENDING = 'en_attente';
     public const REVIEW_APPROVED = 'validee';
     public const REVIEW_REJECTED = 'rejetee';
+=======
+    public const PASSAGE_EXPECTED = 'expected';
+    public const PASSAGE_IN_TERMINAL = 'in_terminal';
+    public const PASSAGE_IN_YARD = 'in_yard';
+    public const PASSAGE_EXITED = 'exited';
+    public const PASSAGE_CLOSED = 'closed';
+>>>>>>> Stashed changes
 
     protected $fillable = [
         'demande_rdv_id',
@@ -36,12 +44,28 @@ class DemandeCamion extends Model
         'container_goods',
         'container_vgm',
         'rdv_hash',
+        'passage_status',
+        'arrived_at',
+        'entered_at',
+        'yard_at',
+        'exited_at',
+        'closed_at',
+        'current_terminal_id',
+        'last_passage_event_id',
     ];
 
     protected $casts = [
         'position' => 'integer',
         'container_vgm' => 'integer',
+<<<<<<< Updated upstream
         'decided_at' => 'datetime',
+=======
+        'arrived_at' => 'datetime',
+        'entered_at' => 'datetime',
+        'yard_at' => 'datetime',
+        'exited_at' => 'datetime',
+        'closed_at' => 'datetime',
+>>>>>>> Stashed changes
     ];
 
     public function demande(): BelongsTo
@@ -54,6 +78,7 @@ class DemandeCamion extends Model
         return $this->hasMany(DemandeDocument::class, 'demande_camion_id');
     }
 
+<<<<<<< Updated upstream
     public function decideur(): BelongsTo
     {
         return $this->belongsTo(User::class, 'decided_by');
@@ -80,5 +105,20 @@ class DemandeCamion extends Model
 
         return $documents->isNotEmpty()
             && $documents->every(fn (DemandeDocument $document) => $document->isValidated());
+=======
+    public function passageEvents(): HasMany
+    {
+        return $this->hasMany(PassageEvent::class, 'demande_camion_id')->orderBy('occurred_at');
+    }
+
+    public function currentTerminal(): BelongsTo
+    {
+        return $this->belongsTo(Terminal::class, 'current_terminal_id');
+    }
+
+    public function lastPassageEvent(): BelongsTo
+    {
+        return $this->belongsTo(PassageEvent::class, 'last_passage_event_id');
+>>>>>>> Stashed changes
     }
 }

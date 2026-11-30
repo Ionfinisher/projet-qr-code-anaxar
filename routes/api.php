@@ -1,7 +1,11 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\JournalController;
+use App\Http\Controllers\Api\PassageController;
+use App\Http\Controllers\Api\RdvMobileController;
 use App\Http\Controllers\Api\ScanController;
+use App\Http\Controllers\Api\SupervisionController;
 use App\Http\Controllers\PlaceAutocompleteController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -35,11 +39,34 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])
         ->middleware('throttle:10,1')
         ->name('login');
+    Route::post('/mot-de-passe', [AuthController::class, 'changeProvisionalPassword'])
+        ->middleware('throttle:10,1')
+        ->name('password.provisional');
 
-    Route::middleware(['auth:sanctum', 'mobile', 'throttle:mobile-scan'])->group(function () {
+    Route::middleware(['auth:sanctum', 'mobile'])->group(function () {
+        Route::get('/session', [AuthController::class, 'session'])
+            ->middleware('throttle:60,1')
+            ->name('session');
+        Route::post('/password', [AuthController::class, 'changePassword'])
+            ->middleware('throttle:10,1')
+            ->name('password.change');
         Route::post('/scan', [ScanController::class, 'scan'])
+            ->middleware('throttle:mobile-scan')
             ->name('scan');
+        Route::post('/passages/{id}/events', [PassageController::class, 'store'])
+            ->middleware('throttle:60,1')
+            ->name('passages.events.store');
+        Route::get('/rdv', [RdvMobileController::class, 'index'])
+            ->middleware('throttle:60,1')
+            ->name('rdv.index');
+        Route::get('/supervision', [SupervisionController::class, 'index'])
+            ->middleware('throttle:60,1')
+            ->name('supervision.index');
+        Route::get('/journal', [JournalController::class, 'index'])
+            ->middleware('throttle:60,1')
+            ->name('journal.index');
         Route::post('/logout', [AuthController::class, 'logout'])
+            ->middleware('throttle:60,1')
             ->name('logout');
     });
 });
