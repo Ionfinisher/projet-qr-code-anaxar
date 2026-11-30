@@ -180,7 +180,10 @@ export default function InertiaStepSlot({ form, slots, terminals = [], truckCoun
                             slots={filteredSlots}
                             value={selected}
                             need={truckCount}
-                            onPick={(slot) => form.setData('slot', `${slot.date}|${slot.start}`)}
+                            onPick={(slot) => {
+                                form.setData('slot', `${slot.date}|${slot.start}`);
+                                if (form.errors.slot) form.clearErrors('slot');
+                            }}
                         />
                         {form.errors.slot ? <p role="alert" className="text-sm text-rose-700">{form.errors.slot}</p> : <p className="text-sm text-slate-500">Places restantes en temps réel pour le terminal {form.data.terminal} · {truckCount} place{truckCount > 1 ? 's' : ''} nécessaire{truckCount > 1 ? 's' : ''}. Tolérance de 15 min à la guérite.</p>}
                     </>

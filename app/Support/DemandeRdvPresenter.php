@@ -450,11 +450,7 @@ final class DemandeRdvPresenter
         if ($viewer && $viewer->isAdmin()) {
             if ($viewer->isTerminalAdmin()) {
                 $terminalCode = $viewer->terminal?->code;
-                $isMatchingTerminal = $terminalCode && $demande->terminal === $terminalCode;
-                $piece = $document->relationLoaded('pieceAFournir') ? $document->pieceAFournir : $document->pieceAFournir()->first();
-                $isAllowedForTerminalAdmin = $piece ? (bool) $piece->validated_by_terminal_admin : false;
-
-                $canValidate = $isMatchingTerminal && $isAllowedForTerminalAdmin;
+                $canValidate = $terminalCode && $demande->terminal === $terminalCode;
             } else {
                 // Central / super admin can validate any document
                 $canValidate = true;

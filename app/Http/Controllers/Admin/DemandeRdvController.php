@@ -224,13 +224,6 @@ class DemandeRdvController extends Controller
         if ($user && $user->isTerminalAdmin()) {
             $terminalCode = $user->terminal?->code;
             abort_unless($terminalCode && $demande->terminal === $terminalCode, 403, 'Accès non autorisé pour ce terminal.');
-
-            $document->loadMissing('pieceAFournir');
-            abort_unless(
-                $document->pieceAFournir && $document->pieceAFournir->validated_by_terminal_admin,
-                403,
-                'Ce type de document ne peut être validé que par l’administration centrale.'
-            );
         }
 
         $this->service->validateDocument($document, $request->user());

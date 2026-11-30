@@ -129,7 +129,7 @@ export function DemandeAdminDetail({ demande: d, now = Date.now(), onClose }) {
     const rdvDocs = getRdvDocs(doc_types);
     const [confirmRejectTruck, setConfirmRejectTruck] = useState(null);
     const [confirmTruckDoc, setConfirmTruckDoc] = useState(null);
-    const [rejectReason, setRejectReason] = useState(DEM_REJECT[0]);
+    const [rejectReason, setRejectReason] = useState('');
     const [rejectComment, setRejectComment] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [viewingPassRdv, setViewingPassRdv] = useState(null);
@@ -175,7 +175,7 @@ export function DemandeAdminDetail({ demande: d, now = Date.now(), onClose }) {
     };
 
     const handleRejectTruck = () => {
-        if (!confirmRejectTruck) return;
+        if (!confirmRejectTruck || !rejectReason) return;
         setSubmitting(true);
         router.post(
             route('admin.demandes.camions.reject', [d.reference, confirmRejectTruck.id]),
@@ -187,6 +187,7 @@ export function DemandeAdminDetail({ demande: d, now = Date.now(), onClose }) {
                 preserveScroll: true,
                 onSuccess: () => {
                     setConfirmRejectTruck(null);
+                    setRejectReason('');
                     setRejectComment('');
                 },
                 onFinish: () => {
@@ -568,7 +569,11 @@ export function DemandeAdminDetail({ demande: d, now = Date.now(), onClose }) {
                                                 variant="danger-outline"
                                                 size="sm"
                                                 icon="x"
-                                                onClick={() => setConfirmRejectTruck(truck)}
+                                                onClick={() => {
+                                                    setRejectReason('');
+                                                    setRejectComment('');
+                                                    setConfirmRejectTruck(truck);
+                                                }}
                                             >
                                                 Rejeter ce camion
                                             </Button>
@@ -700,6 +705,7 @@ export function DemandeAdminDetail({ demande: d, now = Date.now(), onClose }) {
                             value={rejectReason}
                             onChange={(e) => setRejectReason(e.target.value)}
                         >
+                            <option value="" disabled>-- Sélectionnez un motif de rejet --</option>
                             {DEM_REJECT.map((motif) => (
                                 <option key={motif} value={motif}>
                                     {motif}
@@ -732,6 +738,7 @@ export function DemandeAdminDetail({ demande: d, now = Date.now(), onClose }) {
                             variant="danger"
                             icon="x"
                             loading={submitting}
+                            disabled={submitting || !rejectReason}
                             onClick={handleRejectTruck}
                         >
                             Confirmer le rejet
