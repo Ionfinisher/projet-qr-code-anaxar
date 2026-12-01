@@ -22,6 +22,9 @@ final class Poste
 
     public const POSTE_TA = 6;
 
+    /** Poste du superviseur : accès en lecture aux six documents. */
+    public const SUP = 'sup';
+
     public const MAP = [
         self::POSTE_BC => ['key' => 'bc', 'label' => 'Bon de chargement'],
         self::POSTE_BF => ['key' => 'bf', 'label' => 'Bon de fret'],
@@ -70,6 +73,19 @@ final class Poste
         }
 
         return self::posteFor(strtolower($value));
+    }
+
+    /**
+     * Accepte un poste 1-6 ou le superviseur 'sup' (insensible à la casse).
+     * 'sup' reste une chaîne et ne peut donc pas être confondu avec un poste numérique.
+     */
+    public static function normalizeScope(int|string $value): int|string|null
+    {
+        if (is_string($value) && strtolower($value) === self::SUP) {
+            return self::SUP;
+        }
+
+        return self::normalize($value);
     }
 
     /**

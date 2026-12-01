@@ -42,6 +42,15 @@ class SupervisionController extends Controller
             ->groupBy('demande_camions.passage_status')
             ->pluck('total', 'demande_camions.passage_status');
 
+        $countStatuses = function (array $statuses) use ($statusCounts): int {
+            $total = 0;
+            foreach ($statuses as $status) {
+                $total += (int) $statusCounts->get($status, 0);
+            }
+
+            return $total;
+        };
+
         $eventsToday = PassageEvent::query()
             ->whereDate('occurred_at', $date->toDateString())
             ->when($terminal, function ($q) use ($terminal) {
@@ -57,10 +66,10 @@ class SupervisionController extends Controller
         $kpis = [
             'date' => $date->toDateString(),
             'terminal' => $terminal,
-            'total_expected' => (int) $statusCounts->get(DemandeCamion::PASSAGE_EXPECTED, 0),
-            'in_terminal' => (int) $statusCounts->get(DemandeCamion::PASSAGE_IN_TERMINAL, 0),
-            'in_yard' => (int) $statusCounts->get(DemandeCamion::PASSAGE_IN_YARD, 0),
-            'exited' => (int) $statusCounts->get(DemandeCamion::PASSAGE_EXITED, 0) + (int) $statusCounts->get(DemandeCamion::PASSAGE_CLOSED, 0),
+            'total_expected' => $countStatuses([DemandeCamion::PASSAGE_EXPECTED, 'En attente']),
+            'in_terminal' => $countStatuses([DemandeCamion::PASSAGE_IN_TERMINAL, 'Dans le terminal']),
+            'in_yard' => $countStatuses([DemandeCamion::PASSAGE_IN_YARD, "Dans l'entrepôt"]),
+            'exited' => $countStatuses([DemandeCamion::PASSAGE_EXITED, DemandeCamion::PASSAGE_CLOSED, 'Sorti du terminal', 'Clôturé']),
             'entries_today' => (clone $eventsToday)->where('type', PassageEvent::TYPE_ENTRY)->count(),
             'yard_today' => (clone $eventsToday)->where('type', PassageEvent::TYPE_YARD)->count(),
             'exits_today' => (clone $eventsToday)->where('type', PassageEvent::TYPE_EXIT)->count(),

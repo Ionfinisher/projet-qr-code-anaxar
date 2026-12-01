@@ -36,9 +36,17 @@ final class PassageService
                         ? CarbonImmutable::parse((string) $data['occurred_at'])
                         : CarbonImmutable::now();
 
+                    // Un double appui, une nouvelle tentative réseau ou un
+                    // second scan du même QR ne doit pas créer une seconde
+                    // entrée ni une seconde orientation, ni changer le hash.
+                    $replay = $this->replayExistingEvent($camion, $type);
+                    if ($replay !== null) {
+                        return $replay;
+                    }
+
                     $this->assertCanTransition($camion, $demande, $type, $data, $occurredAt);
 
-                    $fromStatus = $camion->passage_status ?: DemandeCamion::PASSAGE_EXPECTED;
+                    $fromStatus = DemandeCamion::normalizePassageStatus($camion->passage_status);
                     $toStatus = $this->targetStatus($type);
                     $terminal = $this->resolveTerminal($data, $demande);
                     $isDerogation = $this->isDerogation($demande, $type, $occurredAt, $data);
@@ -68,7 +76,7 @@ final class PassageService
                     $camion->loadMissing(['demande.creneau', 'currentTerminal']);
                     $event->loadMissing(['actor', 'terminal']);
 
-                    return $this->presentPassage($camion, $event);
+                    return array_merge($this->presentPassage($camion, $event), ['replayed' => false]);
                 }, 3);
             } catch (QueryException $exception) {
                 if ($attempt < 2 && $this->isRetryableTransactionError($exception)) {
@@ -80,6 +88,39 @@ final class PassageService
         }
 
         throw new \RuntimeException('Impossible d’enregistrer l’événement de passage.');
+    }
+
+    /**
+     * Rejoue une entrée ou une orientation déjà enregistrée sans aucune écriture DB.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function replayExistingEvent(DemandeCamion $camion, string $type): ?array
+    {
+        $targetStatus = match ($type) {
+            PassageEvent::TYPE_ENTRY => DemandeCamion::PASSAGE_IN_TERMINAL,
+            PassageEvent::TYPE_YARD => DemandeCamion::PASSAGE_IN_YARD,
+            default => null,
+        };
+
+        if ($targetStatus === null) {
+            return null;
+        }
+
+        $status = DemandeCamion::normalizePassageStatus($camion->passage_status);
+        if ($status !== $targetStatus) {
+            return null;
+        }
+
+        $lastEvent = $camion->lastPassageEvent;
+        if (! $lastEvent instanceof PassageEvent || $lastEvent->type !== $type) {
+            return null;
+        }
+
+        $camion->loadMissing(['demande.creneau', 'currentTerminal']);
+        $lastEvent->loadMissing(['actor', 'terminal']);
+
+        return array_merge($this->presentPassage($camion, $lastEvent), ['replayed' => true]);
     }
 
     public function resolveCamion(string $identifier): DemandeCamion
@@ -111,6 +152,7 @@ final class PassageService
         $normalized = RdvId::normalize($identifier);
         if ($normalized !== null) {
             $hash = substr($normalized, strlen(RdvId::PREFIX));
+
             return $query->where('rdv_hash', $hash);
         }
 
@@ -144,7 +186,7 @@ final class PassageService
             throw ValidationException::withMessages(['passage' => 'Le rendez-vous doit être validé avant tout passage.']);
         }
 
-        $status = $camion->passage_status ?: DemandeCamion::PASSAGE_EXPECTED;
+        $status = DemandeCamion::normalizePassageStatus($camion->passage_status);
         $allowed = match ($status) {
             DemandeCamion::PASSAGE_EXPECTED => [PassageEvent::TYPE_ENTRY],
             DemandeCamion::PASSAGE_IN_TERMINAL => [PassageEvent::TYPE_YARD, PassageEvent::TYPE_EXIT],
@@ -282,7 +324,7 @@ final class PassageService
             'id' => $camion->id,
             'rdv_id' => RdvId::for($camion, $demande),
             'demande_reference' => $demande->reference,
-            'status' => $camion->exited_at ? DemandeCamion::PASSAGE_CLOSED : ($camion->passage_status ?: DemandeCamion::PASSAGE_EXPECTED),
+            'status' => $camion->exited_at ? DemandeCamion::PASSAGE_CLOSED : DemandeCamion::normalizePassageStatus($camion->passage_status),
             'arrived_at' => $camion->arrived_at?->toIso8601String(),
             'entered_at' => $camion->entered_at?->toIso8601String(),
             'yard_at' => $camion->yard_at?->toIso8601String(),

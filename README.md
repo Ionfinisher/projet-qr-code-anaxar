@@ -175,7 +175,8 @@ manquante, type de fichier invalide, connexion bloquée/autorisée, vérificatio
 email, approbation/rejet administrateur, resoumission d'un dossier rejeté et
 proxy d'autocomplétion des villes et adresses (validation, cache, dégradation
 gracieuse). L'API mobile est couverte par `MobileAuthApiTest.php`,
-`MobileScanApiTest.php`, `QrJwsVerifierTest.php` et `RdvIdTest.php`.
+`MobileScanApiTest.php`, `MobileScanDocumentsApiTest.php`, `QrJwsVerifierTest.php`
+et `RdvIdTest.php`.
 
 Pour les documents par camion, la suite dédiée est :
 
@@ -236,13 +237,17 @@ les demandes multi-camions.
 | GET | `/admin/demandes/{demande}/documents/{document}/telecharger` | Télécharger un document (admin) |
 | POST | `/api/v1/login` | Connexion mobile (token Sanctum 12 h) |
 | POST | `/api/v1/scan` | Vérifier un QR et retourner le dossier en lecture seule |
+| POST | `/api/v1/scan/documents` | Vérifier un QR et retourner les documents autorisés selon le rôle et le poste |
+| POST | `/api/v1/scan/documents/{id}/content` | Lire le contenu d'un document autorisé (PDF, PNG, JPEG) |
+| POST | `/api/v1/passages/{rdv_id}/events` | Enregistrer un événement de passage (`entry`, `yard`, `exit`) ; rejeu d'entrée idempotent |
 | POST | `/api/v1/logout` | Révoquer le token courant |
 
 ## API mobile
 
-Préfixe : `/api/v1`. Trois endpoints seulement. `login` est public ; `scan` et
-`logout` exigent l'en-tête `Authorization: Bearer <access_token>` et un compte
-`admin` actif, approuvé et sans changement de mot de passe forcé. **Cet état est
+Préfixe : `/api/v1`. `login` est public ; `scan`, `scan/documents`,
+`scan/documents/{id}/content` et `logout` exigent l'en-tête `Authorization: Bearer <access_token>` et un compte `admin`
+actif, approuvé et sans changement de mot de passe forcé. Le scan filtré
+`scan/documents` accepte aussi le rôle `guerite`. **Cet état est
 revérifié à chaque requête** : un token émis reste valable 12 heures au maximum,
 mais il est rejeté avec un 403 dès que le compte est désactivé, non approuvé,
 soumis à un changement de mot de passe ou privé du rôle admin. Le token Sanctum
@@ -252,14 +257,21 @@ réponse de login est au format ISO 8601.
 | Méthode | URL | Paramètres (JSON) | Réponse |
 |---------|-----|-------------------|---------|
 | POST | `/api/v1/login` | `email`, `password` | `access_token`, `token_type: "Bearer"`, `expires_at`, `user` (`id`, `name`, `email`, `roles`) |
-| POST | `/api/v1/scan` | `token` (JWS en 3 segments base64url, 4096 car. max), `poste` optionnel (1-6 ou `bc`/`bf`/`as`/`vt`/`gp`/`ta`) | Dossier complet : `rdv_id`, `demande`, `truck`, 6 `documents`, `checks` ; avec `poste`, un seul document et un seul contrôle |
+| POST | `/api/v1/scan` | `token` (JWS en 3 segments base64url, 4096 car. max), `poste` optionnel (1-6 ou `bc`/`bf`/`as`/`vt`/`gp`/`ta`) | Dossier complet : `rdv_id`, `demande`, `truck`, `status`, `arrived_at`, `entered_at`, `yard_at`, `exited_at`, 6 `documents`, `checks` ; avec `poste`, un seul document et un seul contrôle |
+| POST | `/api/v1/scan/documents` | `token`, `poste` (1-6, clé de document ou `sup` ; obligatoire pour `guerite`) | Même dossier, mais `documents` et `checks` limités aux documents autorisés par le rôle et le poste |
+| POST | `/api/v1/scan/documents/{id}/content` | `token`, `poste` (mêmes règles) ; `id` dans l'URL | Fichier en `inline` (`application/pdf`, `image/png`, `image/jpeg`) avec `Cache-Control: no-store, private` |
+| POST | `/api/v1/passages/{rdv_id}/events` | `type` (`entry`, `yard`, `exit`), `occurred_at` et `motif_derogation` optionnels | `data` avec `rdv_id`, `reference`, `status`, `last_event` ; 201 à la création, 200 sur rejeu d'entrée |
 | POST | `/api/v1/logout` | aucun | `{"message":"Déconnecté."}` |
 
 Le scan est **en lecture seule** : aucun fichier n'est téléchargé, aucun
 contrôle n'est enregistré, aucun événement n'est créé. Les six documents sont
 retournés dans l'ordre fixe `bc`, `bf`, `as`, `vt`, `gp`, `ta` avec leur poste,
 leur libellé, leurs métadonnées et leur contrôle éventuel (`null` sinon). La
-réponse n'expose ni URL de téléchargement, ni téléphone ni permis du chauffeur.
+réponse de scan n'expose ni URL de téléchargement, ni téléphone ni permis du
+chauffeur : le contenu se lit via l'endpoint dédié ci-dessous. Les champs
+`status`, `arrived_at`, `entered_at`, `yard_at` et `exited_at` décrivent l'état
+du passage ; `status` utilise les valeurs `expected`, `in_terminal`, `in_yard`,
+`exited` et `closed`, avec lecture compatible des anciens libellés français.
 
 Le paramètre optionnel `poste` filtre la réponse sur un seul poste de contrôle :
 `documents` et `checks` ne contiennent alors que le document correspondant
@@ -271,10 +283,53 @@ Si le document du poste demandé n'existe pas, une entrée avec des métadonnée
 du QR sont vérifiées **avant** le filtrage : un QR falsifié reste rejeté même
 si le document falsifié n'est pas celui affiché.
 
+### Scan filtré par rôle et poste
+
+`POST /api/v1/scan/documents` vérifie le QR exactement comme `/api/v1/scan`,
+puis applique la matrice suivante **côté serveur** :
+
+| Rôle | Terminal | `poste` | Documents retournés |
+|------|----------|---------|---------------------|
+| `admin` | tous | absent, `sup` ou 1-6 | 6 documents, ou celui du poste demandé |
+| `admin_terminal` | celui de l'utilisateur | absent, `sup` ou 1-6 | 6 documents, ou celui du poste demandé |
+| `guerite` | celui de l'utilisateur | 1-6 (obligatoire) | document du poste uniquement |
+| `guerite` + permission `guerite.supervision` | celui de l'utilisateur | `sup` | 6 documents en lecture seule |
+
+Un `admin_terminal` ou un `guerite` sans `terminal_id` est refusé (403), comme
+un scan dont le terminal du rendez-vous diffère du sien. Le poste `sup` est
+refusé (403) à un agent de guérite sans permission de supervision. Le champ
+`poste` est obligatoire pour `guerite` (422 si absent). La réponse ne contient
+ni URL de téléchargement, ni téléphone ni permis du chauffeur. Les deux
+endpoints de scan partagent la limite de 30 requêtes/minute par utilisateur.
+
+### Lecture du contenu des documents
+
+`POST /api/v1/scan/documents/{id}/content` revérifie le QR et la matrice
+rôle/terminal/poste avant de diffuser le fichier. L'`id` doit être l'un des
+`documents.id` renvoyés par `POST /api/v1/scan/documents` : un document d'un
+autre dossier ou d'un autre poste est refusé (403). Seuls `application/pdf`,
+`image/png` et `image/jpeg` sont servis ; tout autre type donne 415, et un
+fichier absent donne 404. La réponse est `inline`, non mis en cache et protégée
+par `X-Content-Type-Options: nosniff` et `Cache-Control: no-store, private`. Cette route est limitée à 60
+requêtes/minute par utilisateur.
+
 Le champ `rdv_hash` des camions (indexé, calculé avec la position définitive)
 permet de retrouver le dossier ; les claims `op`, `trm`, `slt`, `lot` et `dh`
 sont recalculés côté serveur et doivent correspondre au créneau et aux
 documents.
+
+### Suivi des passages et rejeu d'entrée
+
+`POST /api/v1/passages/{rdv_id}/events` accepte `entry`, `yard` et `exit`.
+L'entrée et l'orientation au parc sont **idempotentes** : si le camion est déjà
+`in_terminal` avec une entrée tracée, ou `in_yard` avec son dernier événement
+`yard`, un double appui, une nouvelle tentative réseau ou un second scan du même
+QR répond **200** avec le passage existant, sans créer d'événement, sans modifier
+le hash de la chaîne et sans redemander le motif de dérogation. La réponse contient
+`rdv_id` et `demande_reference` : le mobile doit les comparer au QR scanné avant
+d'afficher le succès, afin de détecter un QR appartenant à un autre camion. La
+sortie n'est pas rejouée ; une entrée demandée alors que le camion est déjà
+`in_yard` ou `closed` reste refusée en 422.
 
 Codes d'erreur :
 
@@ -282,10 +337,11 @@ Codes d'erreur :
 |------|---------------|
 | 400 | QR invalide (`reason` : `format`, `encoding`, `header`, `claims`, `signature`, `timing`, `subject`, `mismatch`) |
 | 401 | Identifiants invalides (message identique pour email inconnu et mauvais mot de passe) ou token absent/invalide/révoqué |
-| 403 | Compte non admin, inactif, non approuvé, changement de mot de passe requis, ou token sans capacité `mobile.access` |
-| 404 | Aucun dossier correspondant au QR (`Dossier introuvable.`) |
-| 422 | Validation FormRequest (`token` absent/mal formé, `poste` inconnu ou de type invalide) ou identifiant QR ambigu |
-| 429 | Limite atteinte : 5 échecs de login par email+IP, 10 requêtes/min sur `login`, 30 scans/min par utilisateur ; en-tête `Retry-After` |
+| 403 | Compte non autorisé, inactif, non approuvé, changement de mot de passe requis, ou token sans capacité `mobile.access` ; sur `scan/documents` : rôle non autorisé, terminal différent ou poste `sup` sans supervision ; sur `.../content` : document hors du périmètre autorisé |
+| 404 | Aucun dossier correspondant au QR (`Dossier introuvable.`) ou fichier de document absent |
+| 415 | Format de document non pris en charge sur `.../content` |
+| 422 | Validation FormRequest (`token` absent/mal formé, `poste` inconnu ou de type invalide, `document_id` invalide), identifiant QR ambigu ou transition de passage impossible (hors rejeu d'entrée/orientation) |
+| 429 | Limite atteinte : 5 échecs de login par email+IP, 10 requêtes/min sur `login`, 30 scans/min par utilisateur, 60 lectures/min sur `.../content` ; en-tête `Retry-After` |
 
 > **Limitation connue et héritée :** le générateur signe actuellement en
 > HMAC-SHA256 avec la chaîne brute `APP_KEY` tout en annonçant `alg: ES256`
