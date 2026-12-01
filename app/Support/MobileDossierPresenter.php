@@ -83,6 +83,11 @@ final class MobileDossierPresenter
                     'bl' => $camion->container_bl,
                 ],
             ],
+            'status' => DemandeCamion::normalizePassageStatus($camion->passage_status),
+            'arrived_at' => $camion->arrived_at?->toIso8601String(),
+            'entered_at' => $camion->entered_at?->toIso8601String(),
+            'yard_at' => $camion->yard_at?->toIso8601String(),
+            'exited_at' => $camion->exited_at?->toIso8601String(),
             'documents' => $presentedDocuments,
             'checks' => $checks,
         ];

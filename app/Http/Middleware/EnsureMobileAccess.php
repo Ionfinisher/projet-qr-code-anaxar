@@ -12,12 +12,16 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class EnsureMobileAccess
 {
-    public function handle(Request $request, Closure $next): Response
+    /**
+     * Sans paramètre, conserve l'accès historique admin / admin_terminal.
+     * Les paramètres permettent à une route précise d'élargir les rôles autorisés.
+     */
+    public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         $user = $request->user();
 
         if (! $user instanceof User
-            || ! $user->isAdmin()
+            || ! $this->hasAllowedRole($user, $roles)
             || ! $user->isActive()
             || ! $user->isApproved()
             || $user->must_change_password
@@ -26,5 +30,13 @@ final class EnsureMobileAccess
         }
 
         return $next($request);
+    }
+
+    /**
+     * @param  array<int, string>  $roles
+     */
+    private function hasAllowedRole(User $user, array $roles): bool
+    {
+        return $roles === [] ? $user->isAdmin() : $user->hasAnyRole($roles);
     }
 }

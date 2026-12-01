@@ -69,4 +69,14 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             ->middleware('throttle:60,1')
             ->name('logout');
     });
+
+    // Scan avec documents filtrés par rôle et poste : les agents de guérite
+    // sont autorisés ici uniquement, pas sur les autres routes mobile.
+    Route::post('/scan/documents', [ScanController::class, 'documents'])
+        ->middleware(['auth:sanctum', 'mobile:admin,admin_terminal,guerite', 'throttle:mobile-scan'])
+        ->name('scan.documents');
+    Route::post('/scan/documents/{document}/content', [ScanController::class, 'content'])
+        ->whereNumber('document')
+        ->middleware(['auth:sanctum', 'mobile:admin,admin_terminal,guerite', 'throttle:60,1'])
+        ->name('scan.documents.content');
 });

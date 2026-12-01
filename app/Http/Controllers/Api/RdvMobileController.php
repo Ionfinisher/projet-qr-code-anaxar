@@ -35,7 +35,14 @@ class RdvMobileController extends Controller
         }
 
         if (! empty($validated['status'])) {
-            $query->where('demande_camions.passage_status', $validated['status']);
+            $status = DemandeCamion::normalizePassageStatus((string) $validated['status']);
+            $query->whereIn('demande_camions.passage_status', match ($status) {
+                DemandeCamion::PASSAGE_EXPECTED => [DemandeCamion::PASSAGE_EXPECTED, 'En attente'],
+                DemandeCamion::PASSAGE_IN_TERMINAL => [DemandeCamion::PASSAGE_IN_TERMINAL, 'Dans le terminal'],
+                DemandeCamion::PASSAGE_IN_YARD => [DemandeCamion::PASSAGE_IN_YARD, "Dans l'entrepôt"],
+                DemandeCamion::PASSAGE_EXITED, DemandeCamion::PASSAGE_CLOSED => [DemandeCamion::PASSAGE_EXITED, DemandeCamion::PASSAGE_CLOSED, 'Sorti du terminal', 'Clôturé'],
+                default => [$status],
+            });
         }
 
         if (! empty($validated['terminal'])) {
@@ -53,12 +60,17 @@ class RdvMobileController extends Controller
         }
 
         $countsQuery = clone $query;
+        $expectedStatuses = [DemandeCamion::PASSAGE_EXPECTED, 'En attente'];
+        $inTerminalStatuses = [DemandeCamion::PASSAGE_IN_TERMINAL, 'Dans le terminal'];
+        $inYardStatuses = [DemandeCamion::PASSAGE_IN_YARD, "Dans l'entrepôt"];
+        $exitedStatuses = [DemandeCamion::PASSAGE_EXITED, DemandeCamion::PASSAGE_CLOSED, 'Sorti du terminal', 'Clôturé'];
+
         $counts = [
             'total' => (clone $countsQuery)->count(),
-            'expected' => (clone $countsQuery)->where('demande_camions.passage_status', DemandeCamion::PASSAGE_EXPECTED)->count(),
-            'in_terminal' => (clone $countsQuery)->where('demande_camions.passage_status', DemandeCamion::PASSAGE_IN_TERMINAL)->count(),
-            'in_yard' => (clone $countsQuery)->where('demande_camions.passage_status', DemandeCamion::PASSAGE_IN_YARD)->count(),
-            'exited' => (clone $countsQuery)->whereIn('demande_camions.passage_status', [DemandeCamion::PASSAGE_EXITED, DemandeCamion::PASSAGE_CLOSED])->count(),
+            'expected' => (clone $countsQuery)->whereIn('demande_camions.passage_status', $expectedStatuses)->count(),
+            'in_terminal' => (clone $countsQuery)->whereIn('demande_camions.passage_status', $inTerminalStatuses)->count(),
+            'in_yard' => (clone $countsQuery)->whereIn('demande_camions.passage_status', $inYardStatuses)->count(),
+            'exited' => (clone $countsQuery)->whereIn('demande_camions.passage_status', $exitedStatuses)->count(),
         ];
 
         $perPage = (int) ($validated['per_page'] ?? 20);
@@ -74,7 +86,7 @@ class RdvMobileController extends Controller
                 'id' => $camion->id,
                 'rdv_id' => RdvId::for($camion, $demande),
                 'reference' => $demande->reference,
-                'status' => $camion->passage_status ?: DemandeCamion::PASSAGE_EXPECTED,
+                'status' => DemandeCamion::normalizePassageStatus($camion->passage_status),
                 'operation' => $demande->operation,
                 'terminal' => $demande->terminal,
                 'slot' => [

@@ -192,6 +192,11 @@ class MobileScanApiTest extends TestCase
         $slot = $this->slot();
         $demande = $this->demande($this->transporteur(), $slot, 'DR-SCAN01');
         $camion = $this->truck($demande, 1);
+        $camion->forceFill([
+            'passage_status' => DemandeCamion::PASSAGE_IN_TERMINAL,
+            'arrived_at' => now()->setTime(8, 25),
+            'entered_at' => now()->setTime(8, 30),
+        ])->save();
 
         $documents = [];
         foreach (DemandeRdv::DOC_TYPES as $type) {
@@ -220,6 +225,9 @@ class MobileScanApiTest extends TestCase
             ->assertJsonPath('truck.driver.first', $camion->driver_first)
             ->assertJsonPath('truck.vehicle.country', 'TG')
             ->assertJsonPath('truck.container.iso', '45G1')
+            ->assertJsonPath('status', DemandeCamion::PASSAGE_IN_TERMINAL)
+            ->assertJsonPath('yard_at', null)
+            ->assertJsonPath('exited_at', null)
             ->assertJsonCount(6, 'documents')
             ->assertJsonCount(6, 'checks')
             ->assertJsonPath('documents.0.poste', 1)
@@ -242,9 +250,17 @@ class MobileScanApiTest extends TestCase
                     'vehicle' => ['country', 'tractor', 'trailer'],
                     'container' => ['number', 'iso', 'bl'],
                 ],
+                'status',
+                'arrived_at',
+                'entered_at',
+                'yard_at',
+                'exited_at',
                 'documents' => [['poste', 'type', 'label', 'id', 'name', 'mime', 'sha256', 'check']],
                 'checks',
             ]);
+
+        $this->assertNotNull($response->json('arrived_at'));
+        $this->assertNotNull($response->json('entered_at'));
 
         $content = (string) $response->getContent();
         $this->assertStringNotContainsString('"url"', $content);

@@ -12,9 +12,7 @@ use Illuminate\Validation\ValidationException;
 
 class PassageController extends Controller
 {
-    public function __construct(private readonly PassageService $passages)
-    {
-    }
+    public function __construct(private readonly PassageService $passages) {}
 
     public function store(StorePassageEventRequest $request, string $id): JsonResponse
     {
@@ -29,6 +27,9 @@ class PassageController extends Controller
             ], $status);
         }
 
-        return response()->json(['data' => $passage], 201);
+        $isReplay = (bool) ($passage['replayed'] ?? false);
+        unset($passage['replayed']);
+
+        return response()->json(['data' => $passage], $isReplay ? 200 : 201);
     }
 }

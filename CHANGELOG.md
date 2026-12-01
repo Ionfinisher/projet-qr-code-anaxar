@@ -27,6 +27,29 @@ projet adhère au [versionnement sémantique](https://semver.org/lang/fr/).
 - `App\Support\Poste` : mapping centralisé postes 1-6 ↔ types de documents et
   libellés, aligné sur `DemandeRdv::DOC_TYPES`.
 - Suite de tests `PosteTest.php` (mapping des postes 1-6).
+- Endpoint `POST /api/v1/scan/documents` : scan en lecture seule retournant les
+  documents et contrôles autorisés selon le rôle du scanneur et son poste. Le
+  rôle `guerite` (1-6 documents, ou 6 avec `guerite.supervision`) est accepté
+  sur cet endpoint uniquement ; `admin` et `admin_terminal` conservent leur
+  accès aux six documents.
+- Suite de tests `MobileScanDocumentsApiTest.php` : matrice des rôles, filtre
+  par terminal, poste obligatoire pour la guérite, `sup` soumis à permission,
+  QR falsifié rejeté avant filtrage.
+- Rejeu idempotent de `entry` sur `/api/v1/passages/{rdv_id}/events` : un double
+  appui ou un nouveau scan d'un camion déjà `in_terminal` renvoie le passage
+  existant sans créer d'événement ni modifier le hash.
+- Suite de tests `MobilePassageApiTest.php` étendue : rejeu simple, rejeu hors
+  créneau sans motif, et refus d'une entrée après passage en entrepôt.
+- Endpoint `POST /api/v1/scan/documents/{id}/content` : lecture du contenu d'un
+  document autorisé après revérification du QR et de la matrice rôle/terminal/
+  poste. PDF, PNG et JPEG seulement, réponse `inline` non mis en cache avec
+  `X-Content-Type-Options: nosniff`.
+- `App\Http\Requests\Api\ScanDocumentContentRequest` et
+  `ScopedDocumentScanService::assertDocumentAllowed()` : validation de l'identifiant
+  et refus de tout document hors du périmètre renvoyé par le scan filtré.
+- `POST /api/v1/scan` expose aussi `status`, `arrived_at`, `entered_at`, `yard_at`
+  et `exited_at` afin qu'un QR déjà autorisé à l'entrée soit reconnu lors d'un
+  rescan au point de contrôle parc.
 - Migration `2026_11_20_090000_add_documents_per_truck_to_demandes.php` :
   `temporary_uploads.truck_key`, `demande_documents.demande_camion_id`, index
   associés et backfill non destructif.
@@ -51,6 +74,12 @@ projet adhère au [versionnement sémantique](https://semver.org/lang/fr/).
 
 ### Changed
 
+- Le middleware `mobile` accepte désormais des rôles optionnels en paramètre
+  (`mobile:admin,admin_terminal,guerite`) ; sans paramètre, son comportement est
+  inchangé pour les routes existantes.
+- `POST /api/v1/passages/{rdv_id}/events` répond 200 sur un rejeu d'entrée et
+  201 sur une création ; la réponse expose `rdv_id` et `demande_reference` pour
+  permettre au mobile de vérifier l'identité du camion.
 - **Breaking :** l'API mobile passe dans le namespace global `/api/v1`, la
   capacité devient `mobile.access`, le middleware `admin.mobile` devient
   `mobile` et le nom du token Sanctum devient `mobile`.
@@ -86,6 +115,14 @@ projet adhère au [versionnement sémantique](https://semver.org/lang/fr/).
   guillemets parasite).
 - `documents` exposé par le presenter est de nouveau un tableau plat : la page
   de détail ne plante plus sur `(documents || []).some`.
+- `passage_status` est normalisé en valeurs `expected`, `in_terminal`, `in_yard`,
+  `exited` et `closed`, avec lecture compatible des anciens libellés français :
+  l'autorisation d'entrée n'échoue plus avec `Transition invalide: entry depuis expected`.
+- L'état du passage retourné par `/scan`, `/rdv` et `/supervision` et les filtres
+  mobiles utilisent la même normalisation.
+- Un second événement `yard` est rejoué en `200` comme l'entrée, sans créer de
+  nouvel événement ni modifier la chaîne : plus de `Transition invalide: yard
+  depuis in_yard` lors d'un rescan au parc.
 
 ### Security
 
@@ -95,6 +132,10 @@ projet adhère au [versionnement sémantique](https://semver.org/lang/fr/).
 - Limitation du scan à 30 requêtes/minute par utilisateur, avec `Retry-After`.
 - Le filtrage par poste est appliqué après vérification des six empreintes `dh`
   du QR : un document non affiché ne peut pas masquer une falsification.
+- Sur `scan/documents`, la visibilité est imposée côté serveur : contrôle du
+  terminal pour les rôles locaux (403 si absence ou désaccord), poste obligatoire
+  pour la guérite et accès `sup` réservé aux rôles de supervision. Le poste
+  fourni par le client ne peut donc jamais élargir les droits.
 - Aucun secret de repli en dur pour la signature des QR : `APP_KEY` est
   obligatoire et une erreur explicite est levée si elle manque.
 - Un token d'upload ne peut être réutilisé pour un autre camion ou un autre

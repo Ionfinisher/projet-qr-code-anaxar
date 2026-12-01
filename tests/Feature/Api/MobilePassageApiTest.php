@@ -28,6 +28,7 @@ class MobilePassageApiTest extends TestCase
         ]);
         $role = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
         $admin->assignRole($role);
+
         return $admin;
     }
 
@@ -159,11 +160,104 @@ class MobilePassageApiTest extends TestCase
         $this->assertDatabaseCount('passage_events', 3);
     }
 
+    public function test_duplicate_yard_is_idempotent(): void
+    {
+        $admin = $this->admin();
+        $camion = $this->approvedCamion();
+        $rdvId = RdvId::for($camion, $camion->demande);
+        $auth = ['Authorization' => 'Bearer '.$this->token($admin)];
+
+        $this->withHeaders($auth)->postJson("/api/v1/passages/{$rdvId}/events", ['type' => 'entry', 'occurred_at' => now()->setTime(8, 10)->toIso8601String()])->assertCreated();
+        $this->withHeaders($auth)->postJson("/api/v1/passages/{$rdvId}/events", ['type' => 'yard', 'occurred_at' => now()->setTime(8, 30)->toIso8601String()])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'in_yard')
+            ->assertJsonPath('data.last_event.type', 'yard');
+
+        $yardAt = $camion->fresh()->yard_at?->toIso8601String();
+
+        $this->withHeaders($auth)->postJson("/api/v1/passages/{$rdvId}/events", ['type' => 'yard', 'occurred_at' => now()->setTime(8, 45)->toIso8601String()])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'in_yard')
+            ->assertJsonPath('data.last_event.type', 'yard')
+            ->assertJsonPath('data.yard_at', $yardAt);
+
+        $this->assertDatabaseCount('passage_events', 2);
+        $this->assertSame('in_yard', $camion->fresh()->passage_status);
+    }
+
     public function test_events_endpoint_requires_mobile_auth(): void
     {
         $camion = $this->approvedCamion();
         $rdvId = RdvId::for($camion, $camion->demande);
 
         $this->postJson("/api/v1/passages/{$rdvId}/events", ['type' => 'entry'])->assertStatus(401);
+    }
+
+    public function test_duplicate_entry_is_idempotent(): void
+    {
+        $admin = $this->admin();
+        $camion = $this->approvedCamion();
+        $rdvId = RdvId::for($camion, $camion->demande);
+        $auth = ['Authorization' => 'Bearer '.$this->token($admin)];
+
+        $first = $this->withHeaders($auth)->postJson("/api/v1/passages/{$rdvId}/events", [
+            'type' => 'entry',
+            'occurred_at' => now()->setTime(8, 30)->toIso8601String(),
+        ])->assertCreated()->json('data');
+
+        $this->withHeaders($auth)->postJson("/api/v1/passages/{$rdvId}/events", [
+            'type' => 'entry',
+            'occurred_at' => now()->setTime(9, 15)->toIso8601String(),
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'in_terminal')
+            ->assertJsonPath('data.rdv_id', $first['rdv_id'])
+            ->assertJsonPath('data.demande_reference', $first['demande_reference'])
+            ->assertJsonPath('data.last_event.hash', $first['last_event']['hash']);
+
+        $this->assertDatabaseCount('passage_events', 1);
+        $this->assertSame($first['entered_at'], $camion->fresh()->entered_at?->toIso8601String());
+    }
+
+    public function test_duplicate_entry_out_of_slot_does_not_require_derogation_twice(): void
+    {
+        $admin = $this->admin();
+        $camion = $this->approvedCamion();
+        $rdvId = RdvId::for($camion, $camion->demande);
+        $auth = ['Authorization' => 'Bearer '.$this->token($admin)];
+        $occurredAt = now()->setTime(12, 0)->toIso8601String();
+
+        $this->withHeaders($auth)->postJson("/api/v1/passages/{$rdvId}/events", [
+            'type' => 'entry',
+            'occurred_at' => $occurredAt,
+            'motif_derogation' => 'Retard exceptionnel validé par superviseur',
+        ])->assertCreated()->assertJsonPath('data.last_event.is_derogation', true);
+
+        $this->withHeaders($auth)->postJson("/api/v1/passages/{$rdvId}/events", [
+            'type' => 'entry',
+            'occurred_at' => $occurredAt,
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'in_terminal')
+            ->assertJsonPath('data.last_event.is_derogation', true);
+
+        $this->assertDatabaseCount('passage_events', 1);
+    }
+
+    public function test_entry_after_yard_is_still_rejected(): void
+    {
+        $admin = $this->admin();
+        $camion = $this->approvedCamion();
+        $rdvId = RdvId::for($camion, $camion->demande);
+        $auth = ['Authorization' => 'Bearer '.$this->token($admin)];
+
+        $this->withHeaders($auth)->postJson("/api/v1/passages/{$rdvId}/events", ['type' => 'entry'])->assertCreated();
+        $this->withHeaders($auth)->postJson("/api/v1/passages/{$rdvId}/events", ['type' => 'yard'])->assertCreated();
+
+        $this->withHeaders($auth)->postJson("/api/v1/passages/{$rdvId}/events", ['type' => 'entry'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('type');
+
+        $this->assertDatabaseCount('passage_events', 2);
     }
 }
