@@ -78,6 +78,8 @@ Route::middleware(['auth', 'role:admin|admin_terminal'])->prefix('admin')->name(
         ->name('demandes.documents.preview');
     Route::post('/demandes/{demande}/documents/{document}/valider', [AdminDemandeRdvController::class, 'validateDocument'])
         ->name('demandes.documents.validate');
+    Route::post('/demandes/{demande}/documents/{document}/rejeter', [AdminDemandeRdvController::class, 'rejectDocument'])
+        ->name('demandes.documents.reject');
     Route::get('/demandes/{demande}/documents/{document}/telecharger', [AdminDemandeRdvController::class, 'downloadDocument'])
         ->name('demandes.documents.download');
 
@@ -155,6 +157,7 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
 });
 
 Route::middleware('auth')->group(function () {
+    Route::get('/force-password-change', fn () => Inertia::render('Auth/ForcePasswordChange'))->name('password.force.edit');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');

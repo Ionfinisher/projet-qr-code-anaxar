@@ -49,6 +49,7 @@ export default function CorrectTruck({ demande, reference, camion, docs: existin
     const [uploading, setUploading] = useState({});
     const [uploadErrors, setUploadErrors] = useState({});
     const [uploadedFiles, setUploadedFiles] = useState({});
+    const hasRejectedDocs = Object.values(existingDocs).some((doc) => doc?.statut === 'rejete');
 
     const setTruckField = (section, field, value) => {
         form.setData('trucks', [{
@@ -112,10 +113,10 @@ export default function CorrectTruck({ demande, reference, camion, docs: existin
 
     return (
         <TransporteurLayout inertia>
-            <Head title={`Corriger le camion ${camion.position} · ${reference}`} />
+            <Head title={`Corriger le camion ${camion.vehicle?.tractor || camion.position} · ${reference}`} />
             <PageHeader
                 eyebrow={`Demande ${reference}`}
-                title={`Corriger le camion ${camion.position}`}
+                title={`Corriger le camion ${camion.vehicle?.tractor || camion.position}`}
                 subtitle="Modifiez uniquement ce camion et renvoyez ses documents. Les autres camions de la demande ne seront pas modifiés."
                 actions={(
                     <Link href={route('transporteur.demandes.sent', reference)} className={buttonClass({ variant: 'secondary' })}>
@@ -131,8 +132,9 @@ export default function CorrectTruck({ demande, reference, camion, docs: existin
                     <p className="mt-2 text-xs">Le créneau initial reste réservé pendant la correction.</p>
                 </Alert>
 
-                <Card>
-                    <div className="grid gap-4 sm:grid-cols-2">
+                {!hasRejectedDocs && (
+                    <Card>
+                        <div className="grid gap-4 sm:grid-cols-2">
                         <Field label="Prénom du chauffeur" error={form.errors['trucks.0.driver.first']}>
                             <Input value={form.data.trucks[0].driver.first} onChange={(event) => setTruckField('driver', 'first', event.target.value)} />
                         </Field>
@@ -173,6 +175,7 @@ export default function CorrectTruck({ demande, reference, camion, docs: existin
                         </Field>
                     </div>
                 </Card>
+                )}
 
                 <Card>
                     <h2 className="mb-4 text-base font-semibold text-slate-900">Documents de ce camion</h2>
@@ -180,25 +183,38 @@ export default function CorrectTruck({ demande, reference, camion, docs: existin
                         {rdvDocs.map((doc) => {
                             const currentFile = uploadedFiles[doc.key];
                             const storedFile = existingDocs[doc.key];
+                            const isRejected = storedFile?.statut === 'rejete';
+                            const canEditDoc = !hasRejectedDocs || isRejected;
                             const error = uploadErrors[doc.key] || form.errors[`docs.${truckKey}.${doc.key}`];
 
                             return (
                                 <Field key={doc.key} label={doc.label} error={error}>
                                     <div className="flex flex-wrap items-center gap-3">
-                                        <input
-                                            type="file"
-                                            accept=".pdf,.jpg,.jpeg,.png,.webp"
-                                            disabled={uploading[doc.key]}
-                                            onChange={(event) => {
-                                                uploadDocument(doc.key, event.target.files?.[0]);
-                                                event.target.value = '';
-                                            }}
-                                            className={inputClass}
-                                        />
+                                        {canEditDoc ? (
+                                            <>
+                                                <input
+                                                    type="file"
+                                                    accept=".pdf,.jpg,.jpeg,.png,.webp"
+                                                    disabled={uploading[doc.key]}
+                                                    onChange={(event) => {
+                                                        uploadDocument(doc.key, event.target.files?.[0]);
+                                                        event.target.value = '';
+                                                    }}
+                                                    className={inputClass}
+                                                />
+                                                {isRejected && !currentFile && (
+                                                    <Badge tone="warn" icon="triangle-alert">Document rejeté · à remplacer</Badge>
+                                                )}
+                                            </>
+                                        ) : (
+                                            <Badge tone={storedFile?.statut === 'valide' ? 'ok' : 'neutral'} icon={storedFile?.statut === 'valide' ? 'circle-check' : 'file-text'}>
+                                                {storedFile?.statut === 'valide' ? 'Validé' : 'Fourni'}
+                                            </Badge>
+                                        )}
                                         <span className="text-xs text-slate-500">
                                             {currentFile?.name || storedFile?.name || 'Aucun fichier'}
                                         </span>
-                                        {currentFile && storedFile && (
+                                        {canEditDoc && currentFile && storedFile && (
                                             <Button type="button" variant="ghost" size="sm" onClick={() => restoreCurrentDocument(doc.key)}>
                                                 Restaurer le fichier actuel
                                             </Button>

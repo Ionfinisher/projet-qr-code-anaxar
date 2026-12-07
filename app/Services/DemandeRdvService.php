@@ -128,12 +128,6 @@ class DemandeRdvService
                 ? DemandeCamion::query()->whereKey($lockedDocument->demande_camion_id)->lockForUpdate()->first()
                 : null;
 
-            if ($camion && $camion->isRejected()) {
-                throw ValidationException::withMessages([
-                    'document' => 'Ce camion a été rejeté et doit être corrigé puis renvoyé avant validation.',
-                ]);
-            }
-
             $lockedDocument->update([
                 'statut' => DemandeDocument::STATUT_VALIDE,
                 'validated_at' => now(),
@@ -184,6 +178,57 @@ class DemandeRdvService
         }
 
         return $document->fresh();
+    }
+
+    public function rejectDocument(DemandeRdv $demande, DemandeDocument $document, User $admin): DemandeDocument
+    {
+        return DB::transaction(function () use ($demande, $document, $admin) {
+            $lockedDemande = DemandeRdv::query()->whereKey($demande->id)->lockForUpdate()->firstOrFail();
+            $lockedDocument = DemandeDocument::query()->whereKey($document->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedDocument->demande_rdv_id !== $lockedDemande->id || ! $lockedDemande->isActive()) {
+                throw ValidationException::withMessages([
+                    'document' => 'Ce document ne peut plus être rejeté.',
+                ]);
+            }
+
+            $lockedDocument->update([
+                'statut' => DemandeDocument::STATUT_REJETE,
+                'validated_at' => null,
+                'validated_by' => null,
+            ]);
+
+            if ($lockedDocument->demande_camion_id) {
+                $lockedTruck = DemandeCamion::query()->whereKey($lockedDocument->demande_camion_id)->lockForUpdate()->first();
+                if ($lockedTruck && $lockedTruck->review_status === DemandeCamion::REVIEW_PENDING) {
+                    $lockedTruck->update([
+                        'review_status' => DemandeCamion::REVIEW_REJECTED,
+                        'decided_at' => now(),
+                        'decided_by' => $admin->id,
+                        'rejection_reason' => 'Documents non conformes',
+                        'rejection_comment' => "Document « {$lockedDocument->typeLabel()} » non conforme.",
+                    ]);
+                }
+                $truckPos = $lockedTruck?->position ?? '';
+                $this->record(
+                    $lockedDemande,
+                    'camion_rejete',
+                    $admin,
+                    "Document « {$lockedDocument->typeLabel()} » rejeté" . ($truckPos ? " (Camion {$truckPos})" : '')
+                );
+            } else {
+                $this->record(
+                    $lockedDemande,
+                    'camion_rejete',
+                    $admin,
+                    "Document « {$lockedDocument->typeLabel()} » rejeté"
+                );
+            }
+
+            $this->refreshAggregateStatus($lockedDemande, $admin);
+
+            return $lockedDocument->fresh();
+        }, 3);
     }
 
     public function rejectTruck(

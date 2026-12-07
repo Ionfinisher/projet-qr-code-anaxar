@@ -241,6 +241,26 @@ class DemandeRdvController extends Controller
         return back()->with('success', 'Document validé avec succès.');
     }
 
+    public function rejectDocument(DemandeRdv $demande, DemandeDocument $document, Request $request): RedirectResponse
+    {
+        abort_unless($document->demande_rdv_id === $demande->id, 404);
+        abort_unless(
+            $document->demande_camion_id === null
+                || $document->camion?->demande_rdv_id === $demande->id,
+            404
+        );
+
+        $user = $request->user();
+        if ($user && $user->isTerminalAdmin()) {
+            $terminalCode = $user->terminal?->code;
+            abort_unless($terminalCode && $demande->terminal === $terminalCode, 403, 'Accès non autorisé pour ce terminal.');
+        }
+
+        $this->service->rejectDocument($demande, $document, $request->user());
+
+        return back()->with('success', 'Document rejeté : le camion a été marqué comme rejeté pour documents non conformes.');
+    }
+
     public function previewDocument(DemandeRdv $demande, DemandeDocument $document): BinaryFileResponse
     {
         abort_unless($document->demande_rdv_id === $demande->id, 404);
