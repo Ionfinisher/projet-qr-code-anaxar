@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\Creneau;
 use App\Models\DemandeCamion;
+use App\Models\DemandeDocument;
 use App\Models\DemandeRdv;
 use App\Models\PassageEvent;
 use App\Models\Terminal;
@@ -62,6 +63,56 @@ class MobilePassageApiTest extends TestCase
         return $camion->fresh(['demande.creneau']);
     }
 
+    /**
+     * Demande partiellement validée : le camion 1 porte son propre rendez-vous,
+     * le camion 2 reste en attente pour que le statut agrégé soit partiel.
+     */
+    private function partiallyApprovedCamion(bool $approveTruck = true): DemandeCamion
+    {
+        $terminal = Terminal::query()->firstOrCreate(
+            ['code' => 'LCT'],
+            ['label' => 'Lomé Container Terminal', 'short' => 'LCT', 'statut' => 'active']
+        );
+
+        $creneau = Creneau::factory()->create([
+            'terminal_id' => $terminal->id,
+            'date' => now()->toDateString(),
+            'start' => '08:00',
+            'end' => '10:00',
+        ]);
+
+        $demande = DemandeRdv::factory()->create([
+            'creneau_id' => $creneau->id,
+            'terminal' => 'LCT',
+            'status' => DemandeRdv::STATUS_PARTIALLY_APPROVED,
+            'trucks_count' => 2,
+            'decided_at' => null,
+        ]);
+
+        $camion = DemandeCamion::factory()->forDemande($demande, 1)->create([
+            'review_status' => $approveTruck ? DemandeCamion::REVIEW_APPROVED : DemandeCamion::REVIEW_PENDING,
+            'decided_at' => $approveTruck ? now() : null,
+        ]);
+
+        DemandeCamion::factory()->forDemande($demande, 2)->create();
+
+        foreach (DemandeRdv::DOC_TYPES as $type) {
+            DemandeDocument::factory()->create([
+                'demande_rdv_id' => $demande->id,
+                'demande_camion_id' => $camion->id,
+                'type' => $type,
+                'statut' => DemandeDocument::STATUT_VALIDE,
+                'validated_at' => now(),
+            ]);
+        }
+
+        $camion->forceFill([
+            'rdv_hash' => substr(RdvId::for($camion, $demande), strlen(RdvId::PREFIX)),
+        ])->save();
+
+        return $camion->fresh(['demande.creneau']);
+    }
+
     public function test_entry_event_creates_passage_and_journal_hash(): void
     {
         $admin = $this->admin();
@@ -88,6 +139,37 @@ class MobilePassageApiTest extends TestCase
         $event = PassageEvent::query()->first();
         $this->assertNotNull($event->hash);
         $this->assertNull($event->prev_hash);
+    }
+
+    public function test_entry_is_allowed_for_approved_truck_of_partially_validated_demande(): void
+    {
+        $admin = $this->admin();
+        $camion = $this->partiallyApprovedCamion();
+        $rdvId = RdvId::for($camion, $camion->demande);
+
+        $this->withHeader('Authorization', 'Bearer '.$this->token($admin))
+            ->postJson("/api/v1/passages/{$rdvId}/events", [
+                'type' => 'entry',
+                'occurred_at' => now()->setTime(8, 30)->toIso8601String(),
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'in_terminal')
+            ->assertJsonPath('data.last_event.type', 'entry');
+    }
+
+    public function test_entry_is_rejected_for_unapproved_truck_of_partially_validated_demande(): void
+    {
+        $admin = $this->admin();
+        $camion = $this->partiallyApprovedCamion(false);
+        $rdvId = RdvId::for($camion, $camion->demande);
+
+        $this->withHeader('Authorization', 'Bearer '.$this->token($admin))
+            ->postJson("/api/v1/passages/{$rdvId}/events", [
+                'type' => 'entry',
+                'occurred_at' => now()->setTime(8, 30)->toIso8601String(),
+            ])
+            ->assertNotFound()
+            ->assertJsonPath('message', 'Le rendez-vous doit être validé avant tout passage.');
     }
 
     public function test_entry_out_of_slot_requires_derogation_motif(): void

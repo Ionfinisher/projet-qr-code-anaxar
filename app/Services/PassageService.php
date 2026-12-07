@@ -182,7 +182,7 @@ final class PassageService
      */
     private function assertCanTransition(DemandeCamion $camion, DemandeRdv $demande, string $type, array $data, CarbonImmutable $occurredAt): void
     {
-        if (! $demande->isApproved()) {
+        if (! $this->isValidatedForPassage($camion, $demande)) {
             throw ValidationException::withMessages(['passage' => 'Le rendez-vous doit être validé avant tout passage.']);
         }
 
@@ -209,6 +209,22 @@ final class PassageService
                 ]);
             }
         }
+    }
+
+    /**
+     * Un camion d'une demande partiellement validée dispose de son propre
+     * rendez-vous : dès qu'il est approuvé et que tous ses documents sont
+     * validés, son QR autorise le passage sans attendre les autres camions.
+     */
+    private function isValidatedForPassage(DemandeCamion $camion, DemandeRdv $demande): bool
+    {
+        if ($demande->isApproved()) {
+            return true;
+        }
+
+        return $demande->status === DemandeRdv::STATUS_PARTIALLY_APPROVED
+            && $camion->isApproved()
+            && $camion->hasAllDocumentsValidated();
     }
 
     private function isOutOfSlot(DemandeRdv $demande, CarbonImmutable $occurredAt): bool
