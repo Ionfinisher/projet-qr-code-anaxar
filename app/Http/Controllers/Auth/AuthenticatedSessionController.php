@@ -63,7 +63,7 @@ class AuthenticatedSessionController extends Controller
         $request->session()->regenerate();
 
         if ($user->must_change_password) {
-            return redirect()->route('profile.edit')
+            return redirect()->route('password.force.edit')
                 ->with('success', 'Vous devez modifier votre mot de passe temporaire.');
         }
 

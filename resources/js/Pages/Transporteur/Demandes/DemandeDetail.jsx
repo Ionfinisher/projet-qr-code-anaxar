@@ -279,7 +279,11 @@ export default function DemandeDetail({ demande, actions = null }) {
                                             {truck.review_status === 'validee' ? 'Validé' : truck.review_status === 'rejetee' ? 'Rejeté' : 'En attente'}
                                         </Badge>
                                         {truckPendingDocs.map((p) => (
-                                            <Badge key={p.id} tone={p.status === 'en_attente' ? 'bad' : 'ok'} icon="clock">
+                                            <Badge
+                                                key={p.id}
+                                                tone={p.status === 'valide' ? 'ok' : p.status === 'rejete' ? 'warn' : 'neutral'}
+                                                icon={p.status === 'valide' ? 'circle-check' : p.status === 'rejete' ? 'triangle-alert' : 'clock'}
+                                            >
                                                 {p.label}
                                             </Badge>
                                         ))}
@@ -316,14 +320,18 @@ export default function DemandeDetail({ demande, actions = null }) {
                                                     <p className="truncate text-xs text-slate-500">
                                                         {file ? `${file.name} · ${fmtSize(file.size)}` : 'Non fourni'}
                                                     </p>
-                                                    {file && truck.review_status === 'validee' && (
+                                                    {file && (
                                                         <p className="mt-1">
                                                             {file.statut === 'valide' ? (
                                                                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
                                                                     <Icon name="circle-check" size={12} /> Validé
                                                                 </span>
-                                                            ) : (
+                                                            ) : file.statut === 'rejete' ? (
                                                                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700">
+                                                                    <Icon name="triangle-alert" size={12} /> Rejeté
+                                                                </span>
+                                                            ) : (
+                                                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
                                                                     <Icon name="clock" size={12} /> En attente de validation
                                                                 </span>
                                                             )}

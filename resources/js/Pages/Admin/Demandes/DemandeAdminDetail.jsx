@@ -34,13 +34,15 @@ import {
     legacyDocuments,
 } from './DemandesParts';
 
-function DocumentLine({ docDef, meta, demande, truckStatus, truckLabel, onPreview, onValidate, validatingId }) {
+function DocumentLine({ docDef, meta, demande, truckStatus, truckLabel, onPreview, onValidate, onReject, validatingId, rejectingId }) {
     const isStatusEligible = truckStatus
-        ? truckStatus === 'en_attente' || (truckStatus === 'validee' && demande?.status === 'validee')
+        ? truckStatus === 'en_attente' || truckStatus === 'rejetee' || (truckStatus === 'validee' && demande?.status === 'validee')
         : demande?.status === 'en_attente' || demande?.status === 'validee';
     const canValidate = isStatusEligible && (meta?.can_validate ?? true);
     const isDocValide = meta?.statut === 'valide';
+    const isDocRejete = meta?.statut === 'rejete';
     const isValidating = validatingId === meta?.id;
+    const isRejecting = rejectingId === meta?.id;
 
     return (
         <li className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
@@ -48,12 +50,14 @@ function DocumentLine({ docDef, meta, demande, truckStatus, truckLabel, onPrevie
                 <span
                     className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${isDocValide
                         ? 'bg-emerald-50 text-emerald-700'
-                        : meta
+                        : isDocRejete
                             ? 'bg-amber-50 text-amber-700'
-                            : 'bg-slate-100 text-slate-400'
+                            : meta
+                                ? 'bg-amber-50 text-amber-700'
+                                : 'bg-slate-100 text-slate-400'
                         }`}
                 >
-                    <Icon name={isDocValide ? 'circle-check' : meta ? 'file-text' : 'file-x'} size={18} />
+                    <Icon name={isDocValide ? 'circle-check' : isDocRejete ? 'triangle-alert' : meta ? 'file-text' : 'file-x'} size={18} />
                 </span>
                 <div className="min-w-0">
                     <p className="text-sm font-medium text-slate-900">{docDef.label}</p>
@@ -89,26 +93,38 @@ function DocumentLine({ docDef, meta, demande, truckStatus, truckLabel, onPrevie
 
                 {meta ? (
                     isDocValide ? (
-                        <Button
-                            type="button"
-                            variant="primary"
-                            disabled
-                            size="sm"
-                            icon="check"
-                        >
-                            Valider
-                        </Button>
+                        <Badge tone="ok" icon="circle-check">
+                            Validé
+                        </Badge>
+                    ) : isDocRejete ? (
+                        <Badge tone="warn" icon="triangle-alert">
+                            Rejeté
+                        </Badge>
                     ) : canValidate ? (
-                        <Button
-                            type="button"
-                            variant="primary"
-                            size="sm"
-                            icon="check"
-                            loading={isValidating}
-                            onClick={() => onValidate(meta)}
-                        >
-                            Valider
-                        </Button>
+                        <>
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                icon="check"
+                                loading={isValidating}
+                                disabled={isRejecting}
+                                onClick={() => onValidate(meta)}
+                            >
+                                Valider
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="danger-outline"
+                                size="sm"
+                                icon="x"
+                                loading={isRejecting}
+                                disabled={isValidating}
+                                onClick={() => onReject(meta)}
+                            >
+                                Rejeter
+                            </Button>
+                        </>
                     ) : (
                         <Badge tone="warn" icon="clock">
                             En attente de validation
@@ -129,12 +145,14 @@ export function DemandeAdminDetail({ demande: d, now = Date.now(), onClose }) {
     const rdvDocs = getRdvDocs(doc_types);
     const [confirmRejectTruck, setConfirmRejectTruck] = useState(null);
     const [confirmTruckDoc, setConfirmTruckDoc] = useState(null);
+    const [confirmRejectDoc, setConfirmRejectDoc] = useState(null);
     const [rejectReason, setRejectReason] = useState('');
     const [rejectComment, setRejectComment] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [viewingPassRdv, setViewingPassRdv] = useState(null);
     const [previewDoc, setPreviewDoc] = useState(null);
     const [validatingDocId, setValidatingDocId] = useState(null);
+    const [rejectingDocId, setRejectingDocId] = useState(null);
 
     if (!d) return null;
 
@@ -169,6 +187,24 @@ export function DemandeAdminDetail({ demande: d, now = Date.now(), onClose }) {
                 },
                 onFinish: () => {
                     setValidatingDocId(null);
+                },
+            }
+        );
+    };
+
+    const handleRejectDocument = (doc, closePreviewAfter = false) => {
+        if (!doc?.id) return;
+        setRejectingDocId(doc.id);
+        router.post(
+            route('admin.demandes.documents.reject', [d.reference, doc.id]),
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    if (closePreviewAfter) setPreviewDoc(null);
+                },
+                onFinish: () => {
+                    setRejectingDocId(null);
                 },
             }
         );
@@ -600,7 +636,12 @@ export function DemandeAdminDetail({ demande: d, now = Date.now(), onClose }) {
                                                 doc: { ...doc, label: docDef.label },
                                                 truckLabel: `Camion ${index + 1}${truck.vehicle?.tractor ? ` (${truck.vehicle.tractor})` : ''}`,
                                             })}
+                                            onReject={(doc) => setConfirmRejectDoc({
+                                                doc: { ...doc, label: docDef.label },
+                                                truckLabel: `Camion ${index + 1}${truck.vehicle?.tractor ? ` (${truck.vehicle.tractor})` : ''}`,
+                                            })}
                                             validatingId={validatingDocId}
+                                            rejectingId={rejectingDocId}
                                         />
                                     ))}
                                 </ul>
@@ -648,6 +689,47 @@ export function DemandeAdminDetail({ demande: d, now = Date.now(), onClose }) {
                 <SectionTitle icon="history">Historique du dossier</SectionTitle>
                 <HistoryTimeline items={d.history || []} />
             </Card>
+
+            {/* Confirmation de rejet d'un document */}
+            <Modal
+                open={!!confirmRejectDoc}
+                onClose={() => setConfirmRejectDoc(null)}
+                title="Confirmer le rejet du document"
+            >
+                {confirmRejectDoc && (
+                    <>
+                        <p className="text-sm text-slate-600">
+                            Confirmez-vous le rejet de <strong className="text-slate-900">{confirmRejectDoc.doc.label}</strong>
+                            {' '}pour <strong className="text-slate-900">{confirmRejectDoc.truckLabel}</strong> ?
+                        </p>
+                        <p className="mt-1 text-sm text-amber-700">
+                            Le camion sera automatiquement rejeté avec le motif « Documents non conformes ».
+                        </p>
+                        <div className="mt-4 flex justify-end gap-2">
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => setConfirmRejectDoc(null)}
+                            >
+                                Annuler
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="danger"
+                                icon="x"
+                                loading={rejectingDocId === confirmRejectDoc.doc.id}
+                                onClick={() => {
+                                    const doc = confirmRejectDoc.doc;
+                                    setConfirmRejectDoc(null);
+                                    handleRejectDocument(doc, confirmRejectDoc.closePreviewAfter);
+                                }}
+                            >
+                                Confirmer le rejet
+                            </Button>
+                        </div>
+                    </>
+                )}
+            </Modal>
 
             {/* Confirmation de validation d'un document camion */}
             <Modal
