@@ -123,6 +123,12 @@ projet adhère au [versionnement sémantique](https://semver.org/lang/fr/).
 - Un second événement `yard` est rejoué en `200` comme l'entrée, sans créer de
   nouvel événement ni modifier la chaîne : plus de `Transition invalide: yard
   depuis in_yard` lors d'un rescan au parc.
+- Le passage d'un camion approuvé avec tous ses documents validés n'est plus
+  bloqué lorsque sa demande est `partiellement_validee` : le message « Le
+  rendez-vous doit être validé avant tout passage » ne s'applique plus à ce cas.
+- La colonne `demandes_rdv.status` passe de `varchar(20)` à `varchar(255)` :
+  PostgreSQL refusait la valeur `partiellement_validee` (21 caractères) avec
+  l'erreur `value too long for type character varying(20)`.
 
 ### Security
 

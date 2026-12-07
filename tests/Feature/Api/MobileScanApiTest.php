@@ -525,6 +525,31 @@ class MobileScanApiTest extends TestCase
             ->assertJsonPath('message', 'Dossier introuvable.');
     }
 
+    public function test_scan_returns_dossier_for_approved_truck_of_partially_validated_demande(): void
+    {
+        $this->authenticate($this->admin());
+        $demande = $this->demande(
+            $this->transporteur(),
+            $this->slot(),
+            'DR-SCAN16',
+            DemandeRdv::STATUS_PARTIALLY_APPROVED
+        );
+        $camion = $this->truck($demande, 1);
+        $camion->forceFill([
+            'review_status' => DemandeCamion::REVIEW_APPROVED,
+            'decided_at' => now(),
+        ])->save();
+
+        foreach (DemandeRdv::DOC_TYPES as $type) {
+            $this->documentFor($camion, $type);
+        }
+
+        $this->scan($this->qr($demande, $camion))
+            ->assertOk()
+            ->assertJsonPath('demande.status', DemandeRdv::STATUS_PARTIALLY_APPROVED)
+            ->assertJsonPath('rdv_id', RdvId::for($camion, $demande));
+    }
+
     public function test_scan_requires_authentication_and_admin_access(): void
     {
         $demande = $this->demande($this->transporteur(), $this->slot(), 'DR-SCAN07');
