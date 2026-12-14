@@ -351,9 +351,9 @@ final class DemandeRdvPresenter
             'docs' => $docsMap,
             'checks' => [],
             'token' => $token,
-            'arrivedAt' => null,
-            'entryAt' => null,
-            'exitAt' => null,
+            'arrivedAt' => ($camion->arrived_at ?? $camion->entered_at)?->toIso8601String(),
+            'entryAt' => $camion->entered_at?->toIso8601String(),
+            'exitAt' => ($camion->exited_at ?? $camion->closed_at)?->toIso8601String(),
             'cancelled' => $demande->status === 'annulee',
         ];
     }

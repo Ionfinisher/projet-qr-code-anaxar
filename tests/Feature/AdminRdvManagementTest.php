@@ -126,5 +126,71 @@ class AdminRdvManagementTest extends TestCase
             ->where('rdvs.0.driver.first', 'Foli')
         );
     }
+
+    public function test_admin_rdv_reflects_mobile_passage_entry_and_exit(): void
+    {
+        $admin = $this->admin();
+        $user = $this->transporteur();
+        $slot = $this->slot();
+
+        $demande = DemandeRdv::factory()->forUser($user)->forCreneau($slot)->create([
+            'status' => DemandeRdv::STATUS_APPROVED,
+            'reference' => 'DR-PASS1',
+            'decided_at' => now(),
+        ]);
+        $camion = DemandeCamion::factory()->forDemande($demande, 1)->create([
+            'container_number' => 'MSCU9999999',
+            'review_status' => DemandeCamion::REVIEW_APPROVED,
+        ]);
+
+        foreach (['bc', 'bf', 'as', 'vt', 'gp', 'ta'] as $type) {
+            \App\Models\DemandeDocument::factory()->create([
+                'demande_rdv_id' => $demande->id,
+                'demande_camion_id' => $camion->id,
+                'type' => $type,
+                'statut' => \App\Models\DemandeDocument::STATUT_VALIDE,
+                'validated_at' => now(),
+                'validated_by' => $admin->id,
+            ]);
+        }
+
+        $enteredAt = now()->subMinutes(20);
+        $camion->forceFill([
+            'passage_status' => DemandeCamion::PASSAGE_IN_TERMINAL,
+            'arrived_at' => $enteredAt,
+            'entered_at' => $enteredAt,
+        ])->save();
+
+        $this->actingAs($admin)
+            ->get(route('admin.rdv.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Admin/Rdv/Index')
+                ->has('rdvs', 1)
+                ->where('rdvs.0.entryAt', $enteredAt->toIso8601String())
+                ->where('rdvs.0.arrivedAt', $enteredAt->toIso8601String())
+                ->where('rdvs.0.exitAt', null)
+                ->where('counts.port', 1)
+                ->where('counts.up', 0)
+            );
+
+        $exitedAt = now()->subMinutes(5);
+        $camion->forceFill([
+            'passage_status' => DemandeCamion::PASSAGE_CLOSED,
+            'exited_at' => $exitedAt,
+            'closed_at' => $exitedAt,
+        ])->save();
+
+        $this->actingAs($admin)
+            ->get(route('admin.rdv.index', ['status' => 'done']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Admin/Rdv/Index')
+                ->has('rdvs', 1)
+                ->where('rdvs.0.exitAt', $exitedAt->toIso8601String())
+                ->where('counts.done', 1)
+                ->where('counts.port', 0)
+            );
+    }
 }
 
