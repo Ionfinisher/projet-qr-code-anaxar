@@ -639,6 +639,19 @@ export function rdvFromClaims(c, token) {
 export function docCount(r) {
     return DOCS.filter((d) => r.docs?.[d.key]).length;
 }
+
+/** Nombre de documents validés / total pour un RDV (validation documentaire, pas contrôle guérite). */
+export function docValidationCounts(r, docDefs = DOCS) {
+    const defs = Array.isArray(docDefs) && docDefs.length ? docDefs : DOCS;
+    let ok = 0;
+    for (const d of defs) {
+        const doc = r?.docs?.[d.key];
+        const status = doc?.statut ?? doc?.status;
+        if (status === "valide" || status === "approved" || doc?.validated === true) ok++;
+    }
+    return { ok, total: defs.length };
+}
+
 export function checkCounts(r) {
     let ok = 0,
         ko = 0;

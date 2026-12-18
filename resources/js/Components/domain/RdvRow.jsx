@@ -1,4 +1,4 @@
-import { TERMINALS, OPS, checkCounts, driverName, relDay, fmtDayLong } from '@/Lib/domain';
+import { TERMINALS, OPS, docValidationCounts, driverName, relDay, fmtDayLong } from '@/Lib/domain';
 import { Icon } from '@/Components/ui/Icon';
 import { ContainerNumber, Plate, RdvStatusBadge, ChecksBar } from './Rdv';
 import { cn } from '@/Lib/cn';
@@ -14,12 +14,12 @@ export function LotChip({ index, size, prefix = '' }) {
 }
 
 function RdvSide({ r, now, className }) {
-    const { ok, ko } = checkCounts(r);
+    const { ok, total } = docValidationCounts(r);
     return (
         <span className={className}>
             <RdvStatusBadge rdv={r} now={now} />
             <span className="inline-flex items-center gap-2 text-xs tabular-nums text-slate-500">
-                <ChecksBar rdv={r} /> {ok}/6{ko ? ` · ${ko} rejet` : ''}
+                <ChecksBar rdv={r} /> {ok}/{total} validé{ok > 1 ? 's' : ''}
             </span>
             {r.lot && <LotChip index={r.lotIndex} size={r.lotSize} />}
         </span>

@@ -239,12 +239,16 @@ export default function DemandeDetail({ demande, actions = null }) {
                                 // Ratio de documents validés sur tous les documents par camion
                                 key: 'dcs',
                                 header: 'Documents',
-                                render: (truck) =>
-                                    <span className="font-mono text-[13px] text-slate-700">
-                                        {(demande.pending_documents || []).filter(
-                                            (p) => (String(p.camion_id) === String(truck.id) || (p.position != null && truck.position != null && p.position === truck.position)) && (p.status === 'valide')).length}/{(demande.pending_documents || []).filter(
-                                                (p) => (String(p.camion_id) === String(truck.id) || (p.position != null && truck.position != null && p.position === truck.position))).length} Validé(s)
-                                    </span>
+                                render: (truck) => {
+                                    const docs = docsFor(truck.id);
+                                    const validatedCount = rdvDocs.filter((def) => docs[def.key]?.statut === 'valide').length;
+                                    const totalCount = rdvDocs.length;
+                                    return (
+                                        <span className="font-mono text-[13px] text-slate-700">
+                                            {validatedCount}/{totalCount} Validé(s)
+                                        </span>
+                                    );
+                                },
                             },
                         ]}
                     />
