@@ -1,5 +1,5 @@
 // Éléments d'affichage d'un rendez-vous : statut, conteneur ISO 6346, plaque, créneau, contrôles.
-import { STATUS, statusOf, splitContainer, COUNTRY, DOCS, checkCounts, relDay } from '../../Lib/domain.js';
+import { STATUS, statusOf, splitContainer, COUNTRY, DOCS, checkCounts, docValidationCounts, relDay } from '../../Lib/domain.js';
 import { Badge } from '../ui/Badge.jsx';
 import { cn } from '../../Lib/cn.js';
 
@@ -55,14 +55,17 @@ export function SlotLabel({ slot, withDay = true, className }) {
   );
 }
 
-/** Six segments : état du contrôle de chaque document à la guérite. */
+/** Six segments : état de validation documentaire du RDV. */
 export function ChecksBar({ rdv, className }) {
-  const { ok } = checkCounts(rdv);
+  const { ok, total } = docValidationCounts(rdv);
   return (
-    <span role="img" aria-label={`Contrôles validés : ${ok} sur 6`} className={cn('inline-flex gap-1', className)}>
+    <span role="img" aria-label={`Documents validés : ${ok} sur ${total}`} className={cn('inline-flex gap-1', className)}>
       {DOCS.map(d => {
-        const c = rdv.checks?.[d.key];
-        return <span key={d.key} title={d.label} className={cn('h-2 w-4 rounded-full', c?.s === 'ok' ? 'bg-emerald-500' : c?.s === 'ko' ? 'bg-rose-500' : 'bg-slate-200')} />;
+        const doc = rdv.docs?.[d.key];
+        const status = doc?.statut ?? doc?.status;
+        const validated = status === 'valide' || status === 'approved' || doc?.validated === true;
+        const rejected = status === 'rejete' || status === 'rejected';
+        return <span key={d.key} title={d.label} className={cn('h-2 w-4 rounded-full', validated ? 'bg-emerald-500' : rejected ? 'bg-rose-500' : 'bg-slate-200')} />;
       })}
     </span>
   );
